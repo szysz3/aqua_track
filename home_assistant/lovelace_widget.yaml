@@ -1,0 +1,16 @@
+# ============================================================================
+# AquaTrack — Custom Liquid Glass Card Snippet (Overview / Compact Widget)
+# ============================================================================
+# Install:
+#   1. Copy www/aquatrack-water-card.js to /config/www/aquatrack-water-card.js
+#   2. In Home Assistant: Settings -> Dashboards -> (⋮) Resources -> Add Resource
+#        URL: /local/aquatrack-water-card.js?v=3
+#        Resource type: JavaScript Module
+#   3. Add this card to your Home or Water tab (for the full dedicated Water tab
+#      see dashboards/aquatrack-water-tab.yaml):
+
+type: custom:aquatrack-water-card
+title: Water Meter
+subtitle: Sensus 820
+currency: PLN
+compact: false

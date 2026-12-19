@@ -1,0 +1,478 @@
+# ============================================================================
+# AquaTrack — Home Assistant Integration Package (Liquid Glass Edition)
+# ============================================================================
+# Exposes Sensus 820 optical water meter telemetry, streamlined water billing
+# (daily + manual-reset billing cycle since last payment; default 7.18 PLN/m³
+# gross tariff managed in HA Settings -> Helpers), the latest processed OCR
+# meter photo (`image.aquatrack_last_ocr_photo`), and mobile leak & reader
+# health alerts.
+#
+# Recommended installation (Package Mode — avoids top-level key collisions):
+#   1. In /config/configuration.yaml ensure packages are enabled:
+#        homeassistant:
+#          packages: !include_dir_named packages
+#   2. Copy this file to /config/packages/aquatrack.yaml
+#   3. Add these two lines to /config/secrets.yaml (replace host/port as needed):
+#        aquatrack_status_url: "http://<DOCKER_HOST_IP>:8080/api/ha/status"
+#        aquatrack_calibration_url: "http://<DOCKER_HOST_IP>:8080/api/meter/calibration"
+#   4. Update the `notify.your_phone` targets in `aquatrack_water_alerts` below
+#      with your Home Assistant notify entity (or `notify.mobile_app_<device>`).
+#   5. Validate via Developer Tools -> YAML -> Check configuration, then restart HA.
+
+rest:
+  - resource: !secret aquatrack_status_url
+    scan_interval: 120
+    timeout: 10
+    sensor:
+      - name: "AquaTrack Water Meter Total"
+        unique_id: aquatrack_water_meter_total
+        # Guard > 0 so uninitialized/zero payloads can never create a +1334 m³ spike
+        availability: >-
+          {{ value_json is defined
+             and value_json.reading_m3 is not none
+             and (value_json.reading_m3 | float(0)) > 0 }}
+        value_template: "{{ value_json.reading_m3 | float | round(3) }}"
+        unit_of_measurement: "m³"
+        device_class: water
+        state_class: total_increasing
+        icon: mdi:counter
+        json_attributes:
+          - reading_liters
+          - digital_m3
+          - pointer_01
+          - pointer_001
+          - pointer_0001
+          - delta_last_m3
+          - delta_last_liters
+          - confidence
+          - last_ocr_status
+          - source
+          - last_updated
+          - last_seen
+
+      - name: "AquaTrack Water Usage 24h"
+        unique_id: aquatrack_water_usage_24h
+        availability: "{{ value_json is defined and value_json.delta_24h_liters is not none }}"
+        value_template: "{{ value_json.delta_24h_liters | float | round(1) }}"
+        unit_of_measurement: "L"
+        state_class: measurement
+        icon: mdi:water
+        json_attributes:
+          - delta_24h_m3
+          - delta_last_liters
+          - delta_last_m3
+
+      - name: "AquaTrack Last Cycle Usage"
+        unique_id: aquatrack_last_cycle_usage
+        availability: "{{ value_json is defined and value_json.delta_last_liters is not none }}"
+        value_template: "{{ value_json.delta_last_liters | float | round(1) }}"
+        unit_of_measurement: "L"
+        state_class: measurement
+        icon: mdi:water-plus
+
+      - name: "AquaTrack Water Flow Rate"
+        unique_id: aquatrack_water_flow_rate
+        availability: "{{ value_json is defined and value_json.flow_rate_lph is not none }}"
+        value_template: "{{ value_json.flow_rate_lph | float | round(2) }}"
+        unit_of_measurement: "L/h"
+        device_class: volume_flow_rate
+        state_class: measurement
+        icon: mdi:water-pump
+
+      - name: "AquaTrack Battery Level"
+        unique_id: aquatrack_battery_level
+        availability: "{{ value_json is defined and value_json.battery_percent is not none }}"
+        value_template: "{{ value_json.battery_percent | float | round(0) }}"
+        unit_of_measurement: "%"
+        device_class: battery
+        state_class: measurement
+        json_attributes:
+          - battery_voltage
+          - power_mode
+
+      - name: "AquaTrack Battery Voltage"
+        unique_id: aquatrack_battery_voltage
+        availability: "{{ value_json is defined and value_json.battery_voltage is not none }}"
+        value_template: "{{ value_json.battery_voltage | float | round(2) }}"
+        unit_of_measurement: "V"
+        device_class: voltage
+        state_class: measurement
+        icon: mdi:lightning-bolt
+        json_attributes:
+          - power_mode
+
+      - name: "AquaTrack Power Mode"
+        unique_id: aquatrack_power_mode
+        availability: "{{ value_json is defined }}"
+        value_template: "{{ value_json.power_mode | default('unknown') }}"
+        icon: mdi:power-plug
+
+      - name: "AquaTrack OCR Status"
+        unique_id: aquatrack_ocr_status
+        availability: "{{ value_json is defined }}"
+        value_template: >-
+          {{ 'ok' if (value_json.last_ocr_status | default('ok')) == 'ok' else 'quarantined' }}
+        icon: mdi:eye-check
+        json_attributes:
+          - confidence
+          - last_ocr_status
+          - source
+          - last_updated
+          - last_seen
+
+    binary_sensor:
+      - name: "AquaTrack Leak Detected"
+        unique_id: aquatrack_leak_detected
+        availability: "{{ value_json is defined }}"
+        value_template: "{{ value_json.leak_detected | default(false) }}"
+        device_class: moisture
+        icon: mdi:pipe-leak
+
+      - name: "AquaTrack High Usage Alert"
+        unique_id: aquatrack_high_usage_alert
+        availability: "{{ value_json is defined }}"
+        value_template: "{{ value_json.alert_threshold_exceeded | default(false) }}"
+        device_class: problem
+        icon: mdi:water-alert
+
+      - name: "AquaTrack Sensor Offline"
+        unique_id: aquatrack_sensor_offline
+        availability: "{{ value_json is defined }}"
+        value_template: "{{ value_json.sensor_stale | default(false) }}"
+        device_class: problem
+        icon: mdi:wifi-off
+
+      - name: "AquaTrack OCR Quarantined"
+        unique_id: aquatrack_ocr_quarantined
+        availability: "{{ value_json is defined }}"
+        value_template: "{{ (value_json.last_ocr_status | default('ok')) != 'ok' }}"
+        device_class: problem
+        icon: mdi:camera-off
+
+      - name: "AquaTrack Battery Low"
+        unique_id: aquatrack_battery_low
+        availability: "{{ value_json is defined }}"
+        value_template: >-
+          {{ value_json.battery_percent is not none
+             and (value_json.battery_percent | float(100)) <= 15 }}
+        device_class: battery
+
+      - name: "AquaTrack Reader Health"
+        unique_id: aquatrack_reader_health
+        availability: "{{ value_json is defined }}"
+        value_template: >-
+          {{ value_json.sensor_stale
+             or (value_json.last_ocr_status | default('ok')) != 'ok' }}
+        device_class: problem
+
+# ============================================================================
+# Settings Helpers (Managed under Settings -> Devices & Services -> Helpers)
+# ============================================================================
+# `initial:` is intentionally omitted so user edits persist across HA restarts.
+# The startup automation below seeds 7.18 PLN/m³ on first install.
+input_number:
+  aquatrack_water_tariff:
+    name: "AquaTrack Water Tariff"
+    min: 0
+    max: 50
+    step: 0.01
+    mode: box
+    unit_of_measurement: "PLN/m³"
+    icon: mdi:currency-usd
+
+  aquatrack_manual_baseline:
+    name: "AquaTrack Manual Baseline"
+    min: 0
+    max: 99999
+    step: 0.001
+    mode: box
+    unit_of_measurement: "m³"
+    icon: mdi:pencil-ruler
+
+# ============================================================================
+# Utility Meters (Daily and Manual-Reset Billing Cycle Since Last Payment)
+# ============================================================================
+# Tracking m³ directly avoids false cost spikes if the PLN/m³ tariff changes.
+utility_meter:
+  aquatrack_water_daily_usage:
+    name: "AquaTrack Water Daily Usage"
+    unique_id: aquatrack_water_daily_usage
+    source: sensor.aquatrack_water_meter_total
+    cycle: daily
+
+  aquatrack_water_bill_usage:
+    name: "AquaTrack Water Bill Usage"
+    unique_id: aquatrack_water_bill_usage
+    source: sensor.aquatrack_water_meter_total
+    # No cycle: accumulates across bi-monthly billing period until reset via script.aquatrack_mark_bill_paid
+
+# ============================================================================
+# Cost Template Sensors (PLN gross)
+# ============================================================================
+template:
+  - sensor:
+      - name: "AquaTrack Water Bill Cost"
+        unique_id: aquatrack_water_bill_cost
+        unit_of_measurement: "PLN"
+        device_class: monetary
+        state_class: total
+        icon: mdi:cash-multiple
+        availability: >-
+          {{ states('sensor.aquatrack_water_bill_usage') not in ['unknown', 'unavailable', 'none'] }}
+        state: >-
+          {% set r = states('input_number.aquatrack_water_tariff') | float(0) %}
+          {% set tariff = r if r > 0 else 7.18 %}
+          {{ ((states('sensor.aquatrack_water_bill_usage') | float(0)) * tariff) | round(2) }}
+        attributes:
+          tariff_pln_m3: >-
+            {% set r = states('input_number.aquatrack_water_tariff') | float(0) %}
+            {{ (r if r > 0 else 7.18) | round(2) }}
+          usage_m3: "{{ (states('sensor.aquatrack_water_bill_usage') | float(0)) | round(3) }}"
+          usage_liters: "{{ ((states('sensor.aquatrack_water_bill_usage') | float(0)) * 1000) | round(0) | int }}"
+          last_reset: "{{ state_attr('sensor.aquatrack_water_bill_usage', 'last_reset') }}"
+
+      - name: "AquaTrack Water Daily Cost"
+        unique_id: aquatrack_water_daily_cost
+        unit_of_measurement: "PLN"
+        device_class: monetary
+        state_class: total
+        icon: mdi:cash
+        availability: >-
+          {{ states('sensor.aquatrack_water_daily_usage') not in ['unknown', 'unavailable', 'none'] }}
+        state: >-
+          {% set r = states('input_number.aquatrack_water_tariff') | float(0) %}
+          {% set tariff = r if r > 0 else 7.18 %}
+          {{ ((states('sensor.aquatrack_water_daily_usage') | float(0)) * tariff) | round(2) }}
+
+      - name: "AquaTrack Water 24h Cost"
+        unique_id: aquatrack_water_24h_cost
+        unit_of_measurement: "PLN"
+        device_class: monetary
+        icon: mdi:cash-clock
+        availability: >-
+          {{ states('sensor.aquatrack_water_usage_24h') not in ['unknown', 'unavailable', 'none'] }}
+        state: >-
+          {% set r = states('input_number.aquatrack_water_tariff') | float(0) %}
+          {% set tariff = r if r > 0 else 7.18 %}
+          {{ (((states('sensor.aquatrack_water_usage_24h') | float(0)) / 1000.0) * tariff) | round(2) }}
+
+  # Latest pre-processed 1024x1024 meter photo sent to CV + Vision OCR.
+  # Derived automatically from !secret aquatrack_status_url (no extra secret needed)
+  # and proxied securely by HA for local, HTTPS, and mobile Companion App access.
+  - triggers:
+      - trigger: state
+        entity_id:
+          - sensor.aquatrack_water_meter_total
+          - sensor.aquatrack_ocr_status
+        attribute: last_seen
+      - trigger: state
+        entity_id:
+          - sensor.aquatrack_water_meter_total
+          - sensor.aquatrack_ocr_status
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+    variables:
+      status_url: !secret aquatrack_status_url
+    image:
+      - name: "AquaTrack Last OCR Photo"
+        unique_id: aquatrack_last_ocr_photo
+        verify_ssl: false
+        availability: >-
+          {{ states('sensor.aquatrack_water_meter_total') not in ['unknown', 'unavailable', 'none']
+             or states('sensor.aquatrack_ocr_status') not in ['unknown', 'unavailable', 'none'] }}
+        url: >-
+          {% set base = (status_url | trim) | regex_replace('/api/ha/status/?$', '') %}
+          {% set ts = state_attr('sensor.aquatrack_ocr_status', 'last_seen')
+             or state_attr('sensor.aquatrack_water_meter_total', 'last_seen')
+             or state_attr('sensor.aquatrack_water_meter_total', 'last_updated')
+             or now().isoformat() %}
+          {{ base }}/api/meter/latest-processed?t={{ ts | urlencode }}
+
+# ============================================================================
+# Manual Baseline Calibration Command (Actions / Settings Only)
+# ============================================================================
+rest_command:
+  aquatrack_set_baseline:
+    url: !secret aquatrack_calibration_url
+    method: POST
+    content_type: "application/json"
+    # Optional: uncomment if AQUATRACK_API_KEY is enabled on the backend
+    # headers:
+    #   X-API-Key: !secret aquatrack_api_key
+    # Backend rejects 0.0 m³ or lowering below current reading unless force_baseline=true.
+    payload: '{"baseline_m3": {{ states("input_number.aquatrack_manual_baseline") | float(0) }}}'
+
+# ============================================================================
+# Billing Reset Script
+# ============================================================================
+script:
+  aquatrack_mark_bill_paid:
+    alias: "AquaTrack: Reset Water Bill"
+    icon: mdi:restart
+    description: >-
+      Resets AquaTrack Water Bill Usage & Cost back to 0 to start a new billing cycle.
+    sequence:
+      - action: utility_meter.calibrate
+        target:
+          entity_id: sensor.aquatrack_water_bill_usage
+        data:
+          value: "0"
+
+# ============================================================================
+# Automations: Default Tariff Init + Leak & Reader Health Alerts
+# ============================================================================
+automation:
+  - id: aquatrack_init_defaults
+    alias: "AquaTrack: Initialize Default Water Tariff"
+    description: "Seeds 7.18 PLN/m³ gross tariff on first install without overwriting later edits."
+    triggers:
+      - trigger: homeassistant
+        event: start
+    conditions: []
+    actions:
+      - if:
+          - condition: numeric_state
+            entity_id: input_number.aquatrack_water_tariff
+            below: 0.01
+        then:
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.aquatrack_water_tariff
+            data:
+              value: 7.18
+    mode: single
+
+  - id: aquatrack_water_alerts
+    alias: "AquaTrack: Water Leak & Health Alerts"
+    description: >-
+      Sends mobile notifications on continuous water leaks, high 24h consumption,
+      low LiPo battery, offline reader, or quarantined OCR.
+      Replace `notify.your_phone` with your Home Assistant notify entity (or
+      switch to `action: notify.mobile_app_<your_device>` without `target:`).
+    triggers:
+      - trigger: state
+        id: continuous_leak
+        entity_id: binary_sensor.aquatrack_leak_detected
+        to: "on"
+      - trigger: state
+        id: leak_cleared
+        entity_id: binary_sensor.aquatrack_leak_detected
+        from: "on"
+        to: "off"
+      - trigger: state
+        id: high_usage
+        entity_id: binary_sensor.aquatrack_high_usage_alert
+        to: "on"
+      - trigger: state
+        id: battery_low
+        entity_id: binary_sensor.aquatrack_battery_low
+        to: "on"
+      - trigger: state
+        id: sensor_offline
+        entity_id: binary_sensor.aquatrack_sensor_offline
+        to: "on"
+        for:
+          minutes: 15
+      - trigger: state
+        id: ocr_quarantined
+        entity_id: binary_sensor.aquatrack_ocr_quarantined
+        to: "on"
+        for:
+          minutes: 30
+    conditions: []
+    actions:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: continuous_leak
+            sequence:
+              - action: notify.send_message
+                target:
+                  entity_id:
+                    - notify.your_phone
+                data:
+                  title: "Water Leak Detected!"
+                  message: >-
+                    Continuous water flow detected ({{ states('sensor.aquatrack_water_flow_rate') }} L/h,
+                    {{ states('sensor.aquatrack_water_usage_24h') }} L in 24h, meter at
+                    {{ states('sensor.aquatrack_water_meter_total') }} m³).
+                    Check toilets, taps, and garage plumbing!
+
+          - conditions:
+              - condition: trigger
+                id: leak_cleared
+            sequence:
+              - action: notify.send_message
+                target:
+                  entity_id:
+                    - notify.your_phone
+                data:
+                  title: "Water Leak Alert Cleared"
+                  message: >-
+                    Continuous water flow stopped (current flow:
+                    {{ states('sensor.aquatrack_water_flow_rate') }} L/h, meter:
+                    {{ states('sensor.aquatrack_water_meter_total') }} m³).
+
+          - conditions:
+              - condition: trigger
+                id: high_usage
+            sequence:
+              - action: notify.send_message
+                target:
+                  entity_id:
+                    - notify.your_phone
+                data:
+                  title: "High Water Usage Alert"
+                  message: >-
+                    24h water consumption reached {{ states('sensor.aquatrack_water_usage_24h') }} L
+                    ({{ states('sensor.aquatrack_water_24h_cost') }} PLN).
+                    Check for a running tap or outdoor irrigation leak.
+
+          - conditions:
+              - condition: trigger
+                id: battery_low
+            sequence:
+              - action: notify.send_message
+                target:
+                  entity_id:
+                    - notify.your_phone
+                data:
+                  title: "AquaTrack Battery Low"
+                  message: >-
+                    Water meter reader battery is at {{ states('sensor.aquatrack_battery_level') }}%
+                    ({{ states('sensor.aquatrack_battery_voltage') }} V).
+                    Plug in USB-C to recharge the 10 Ah LiPo pack.
+
+          - conditions:
+              - condition: trigger
+                id: sensor_offline
+            sequence:
+              - action: notify.send_message
+                target:
+                  entity_id:
+                    - notify.your_phone
+                data:
+                  title: "AquaTrack Reader Offline"
+                  message: >-
+                    No water meter capture received within the expected wake window
+                    (last seen: {{ state_attr('sensor.aquatrack_water_meter_total', 'last_seen') | default('unknown', true) }},
+                    last voltage: {{ states('sensor.aquatrack_battery_voltage') }} V).
+                    Check Pi Zero / Witty Pi battery or Wi-Fi.
+
+          - conditions:
+              - condition: trigger
+                id: ocr_quarantined
+            sequence:
+              - action: notify.send_message
+                target:
+                  entity_id:
+                    - notify.your_phone
+                data:
+                  title: "AquaTrack OCR Reading Quarantined"
+                  message: >-
+                    Latest meter reading was quarantined
+                    ({{ state_attr('sensor.aquatrack_ocr_status', 'last_ocr_status') | default('unknown', true) }}).
+                    Inspect the meter photo in /setup for glare or condensation.
+    mode: parallel

@@ -1,0 +1,29 @@
+# OS & editor files
+.DS_Store
+
+# Secrets & environment files
+.env
+.env.*
+!.env.example
+home_assistant/secrets.yaml
+
+# Python caches, test & build artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+
+# Databases, WAL files & logs
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log

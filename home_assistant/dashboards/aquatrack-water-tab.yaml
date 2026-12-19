@@ -1,0 +1,129 @@
+# ============================================================================
+# AquaTrack — Dedicated Water Meter Tab (Liquid Glass Dashboard View)
+# ============================================================================
+# How to add / update this tab in your dashboard:
+#   1. Open your Dashboard -> Edit (pencil) -> (⋮) Raw configuration editor
+#   2. Replace an existing `path: water` view or paste under `views:`
+#      (keeping 2 leading spaces before `-`).
+#   3. Save!
+#
+# Tariff (`input_number.aquatrack_water_tariff`) is managed in HA Settings ->
+# Devices & Services -> Helpers (not on the dashboard).
+
+  - type: sections
+    title: Water
+    path: water
+    icon: mdi:water
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Water Meter
+            heading_style: title
+            icon: mdi:water-outline
+          - type: custom:aquatrack-water-card
+            title: Water Meter
+            subtitle: Sensus 820
+            currency: PLN
+            grid_options:
+              columns: full
+          - type: heading
+            heading: Leak & Safety
+            heading_style: subtitle
+            icon: mdi:shield-check-outline
+            badges:
+              - type: entity
+                entity: binary_sensor.aquatrack_leak_detected
+                show_state: true
+                show_icon: true
+                color: state
+                tap_action:
+                  action: more-info
+              - type: entity
+                entity: binary_sensor.aquatrack_high_usage_alert
+                show_state: true
+                show_icon: true
+                color: state
+                tap_action:
+                  action: more-info
+              - type: entity
+                entity: binary_sensor.aquatrack_sensor_offline
+                show_state: true
+                show_icon: true
+                color: state
+                tap_action:
+                  action: more-info
+          - type: heading
+            heading: Last OCR Capture
+            heading_style: subtitle
+            icon: mdi:camera-iris
+          - type: custom:aquatrack-ocr-photo-card
+            title: Processed OCR Photo
+            grid_options:
+              columns: full
+      - type: grid
+        cards:
+          - type: heading
+            heading: Daily Usage & Cost
+            heading_style: title
+            icon: mdi:water
+          - type: tile
+            entity: sensor.aquatrack_water_daily_usage
+            name: Daily Usage
+            icon: mdi:water
+            color: blue
+          - type: tile
+            entity: sensor.aquatrack_water_daily_cost
+            name: Daily Cost
+            icon: mdi:cash
+            color: green
+          - type: heading
+            heading: Bill Since Last Payment
+            heading_style: title
+            icon: mdi:calendar-range
+          - type: tile
+            entity: sensor.aquatrack_water_bill_usage
+            name: Bill Usage
+            icon: mdi:counter
+            color: cyan
+          - type: tile
+            entity: sensor.aquatrack_water_bill_cost
+            name: Bill Cost
+            icon: mdi:cash-multiple
+            color: green
+          - type: tile
+            entity: script.aquatrack_mark_bill_paid
+            name: Reset Bill
+            icon: mdi:restart
+            color: amber
+            hide_state: true
+            grid_options:
+              columns: full
+            tap_action:
+              action: perform-action
+              perform_action: script.aquatrack_mark_bill_paid
+              confirmation:
+                text: Reset water Bill Usage & Cost to 0 to start a new bi-monthly billing cycle?
+            icon_tap_action:
+              action: perform-action
+              perform_action: script.aquatrack_mark_bill_paid
+              confirmation:
+                text: Reset water Bill Usage & Cost to 0 to start a new bi-monthly billing cycle?
+          - type: heading
+            heading: Usage History
+            heading_style: subtitle
+            icon: mdi:chart-bar
+          - type: statistics-graph
+            title: Daily Consumption (30 Days)
+            chart_type: bar
+            period: day
+            days_to_show: 30
+            stat_types:
+              - change
+            entities:
+              - entity: sensor.aquatrack_water_meter_total
+                name: Daily Usage (m³)
+            grid_options:
+              columns: full
+    cards: []

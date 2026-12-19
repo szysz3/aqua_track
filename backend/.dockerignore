@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+data/
+db.sqlite
+.env
+.env.*
+*.log
+.DS_Store
+.git/
+.gitignore
+.vscode/
+README.md
+requirements-dev.txt

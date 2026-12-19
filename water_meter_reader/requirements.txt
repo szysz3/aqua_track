@@ -1,0 +1,7 @@
+# Direct WS2812B / NeoPixel ring driver on GPIO 18
+rpi-ws281x>=5.0.0
+# Witty Pi 4 L3V7 I2C telemetry & configuration (0x08)
+smbus2>=0.4.3
+# In-memory dial brightness histogram verification
+Pillow>=10.0.0
+# picamera2 - provided by apt package `python3-picamera2` (--system-site-packages)

@@ -1,0 +1,10 @@
+aqua_env/
+.venv/
+edge_config.json
+.setup_created_boot_maint
+*.jpg
+*.jpeg
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store

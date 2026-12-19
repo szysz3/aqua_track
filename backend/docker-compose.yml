@@ -1,0 +1,40 @@
+services:
+  aquatrack-backend:
+    build: .
+    image: aquatrack-backend:latest
+    container_name: aquatrack-backend
+    restart: unless-stopped
+    ports:
+      # Override AQUATRACK_PORT in backend/.env (e.g. 8081) if 8080 is already used by another service
+      - "${AQUATRACK_PORT:-8080}:8080"
+    environment:
+      - AQUATRACK_DATA_DIR=/app/data
+      - AQUATRACK_API_KEY=${AQUATRACK_API_KEY:-}
+      - AQUATRACK_LOG_LEVEL=${AQUATRACK_LOG_LEVEL:-INFO}
+      - AQUATRACK_MAX_UPLOAD_BYTES=${AQUATRACK_MAX_UPLOAD_BYTES:-15728640}
+      - AQUATRACK_QUARANTINE_KEEP=${AQUATRACK_QUARANTINE_KEEP:-20}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-https://api.openai.com/v1/chat/completions}
+      - LLM_MODEL=${LLM_MODEL:-gpt-6.1-terra}
+      - LLM_MAX_COMPLETION_TOKENS=${LLM_MAX_COMPLETION_TOKENS:-4096}
+      - LLM_REASONING_EFFORT=${LLM_REASONING_EFFORT:-medium}
+      - LLM_IMAGE_DETAIL=${LLM_IMAGE_DETAIL:-high}
+      - LLM_TIMEOUT_SECONDS=${LLM_TIMEOUT_SECONDS:-18.0}
+      - LLM_TOTAL_BUDGET_SECONDS=${LLM_TOTAL_BUDGET_SECONDS:-45.0}
+      - LLM_TRANSIENT_RETRIES=${LLM_TRANSIENT_RETRIES:-1}
+      - DEFAULT_DAILY_THRESHOLD_M3=${DEFAULT_DAILY_THRESHOLD_M3:-1.0}
+      - DEFAULT_LEAK_FLOW_LPH=${DEFAULT_LEAK_FLOW_LPH:-3.0}
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

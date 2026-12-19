@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AquaTrack Water Meter Card — Preview</title>
+  <style>
+    :root {
+      --bg-a: #090e1a;
+      --bg-b: #0f172a;
+      --panel: rgba(15, 23, 42, 0.72);
+      --border: rgba(255, 255, 255, 0.11);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --chip: rgba(255, 255, 255, 0.06);
+      --chip-on: rgba(56, 189, 248, 0.22);
+      --chip-on-border: rgba(56, 189, 248, 0.55);
+      --primary-text-color: #f8fafc;
+      --secondary-text-color: rgba(226, 232, 240, 0.72);
+    }
+
+    body.light {
+      --bg-a: #dce8f5;
+      --bg-b: #eef4fa;
+      --panel: rgba(255, 255, 255, 0.78);
+      --border: rgba(15, 23, 42, 0.10);
+      --text: #0f172a;
+      --muted: #475569;
+      --chip: rgba(15, 23, 42, 0.05);
+      --chip-on: rgba(2, 132, 199, 0.15);
+      --chip-on-border: rgba(2, 132, 199, 0.52);
+      --primary-text-color: #0f172a;
+      --secondary-text-color: rgba(15, 23, 42, 0.62);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 18% 15%, rgba(20, 184, 166, 0.22), transparent 44%),
+        radial-gradient(circle at 82% 22%, rgba(56, 189, 248, 0.18), transparent 42%),
+        radial-gradient(circle at 50% 88%, rgba(99, 102, 241, 0.18), transparent 46%),
+        linear-gradient(155deg, var(--bg-a), var(--bg-b));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 18px;
+      transition: background 0.3s ease, color 0.3s ease;
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 540px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .card-holder {
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: width 0.25s ease;
+    }
+
+    .controls {
+      padding: 16px 18px;
+      border-radius: 20px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    button.chip {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--chip);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 550;
+      cursor: pointer;
+    }
+
+    button.chip.active,
+    button.chip:hover {
+      background: var(--chip-on);
+      border-color: var(--chip-on-border);
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+
+    .slider-head span:last-child {
+      color: var(--muted);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #0ea5e9;
+      cursor: pointer;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(14px);
+      opacity: 0;
+      pointer-events: none;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #f1f5f9;
+      font-size: 12px;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card-holder" id="holder">
+      <aquatrack-water-card id="card"></aquatrack-water-card>
+      <aquatrack-ocr-photo-card id="photo-card"></aquatrack-ocr-photo-card>
+    </div>
+
+    <div class="controls">
+      <div class="row">
+        <button class="chip active" data-preset="battery">Normal (Battery)</button>
+        <button class="chip" data-preset="flowing">Active Flow</button>
+        <button class="chip" data-preset="usb">USB Bench (Live)</button>
+        <button class="chip" data-preset="high">High 24h Usage</button>
+        <button class="chip" data-preset="leak">Continuous Leak</button>
+        <button class="chip" data-preset="quar">OCR Check</button>
+        <button class="chip" data-preset="offline">Offline</button>
+      </div>
+
+      <div>
+        <div class="slider-head">
+          <span>Meter Reading</span>
+          <span id="lbl-meter">1334.299 m³</span>
+        </div>
+        <input id="sl-meter" type="range" min="1334.000" max="1335.999" step="0.001" value="1334.299" />
+      </div>
+
+      <div>
+        <div class="slider-head">
+          <span>Flow Rate (status badge &amp; wave velocity)</span>
+          <span id="lbl-flow">0.0 L/h</span>
+        </div>
+        <input id="sl-flow" type="range" min="0" max="140" step="0.5" value="0" />
+      </div>
+
+      <div>
+        <div class="slider-head">
+          <span>Bill Volume Since Last Payment (× 7.18 PLN/m³)</span>
+          <span id="lbl-bill">16.15 m³ · 115.96 PLN</span>
+        </div>
+        <input id="sl-bill" type="range" min="0" max="60" step="0.05" value="16.15" />
+      </div>
+
+      <div class="row">
+        <button class="chip active" data-theme="dark">Dark</button>
+        <button class="chip" data-theme="light">Light</button>
+        <button class="chip active" data-compact="false">Full</button>
+        <button class="chip" data-compact="true">Compact</button>
+        <button class="chip" data-width="340px">Narrow</button>
+        <button class="chip active" data-width="100%">Wide</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="../www/aquatrack-water-card.js"></script>
+  <script>
+    const TARIFF = 7.18;
+    const card = document.getElementById("card");
+    const photoCard = document.getElementById("photo-card");
+    const toast = document.getElementById("toast");
+    let toastTimer;
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 2000);
+    }
+
+    card.addEventListener("hass-more-info", (e) => showToast(`HA more-info → ${e.detail.entityId}`));
+    photoCard.addEventListener("hass-more-info", (e) => showToast(`HA more-info → ${e.detail.entityId}`));
+
+    function buildMockDialSvg(readingM3, isQuar) {
+      const totalL = Math.max(0, Math.round(readingM3 * 1000));
+      const intStr = String(Math.floor(totalL / 1000)).padStart(5, "0").slice(-5);
+      const p01 = Math.floor((totalL % 1000) / 100);
+      const p001 = Math.floor((totalL % 100) / 10);
+      const p0001 = totalL % 10;
+      const a01 = ((p01 + p001 / 10) / 10) * 360;
+      const a001 = ((p001 + p0001 / 10) / 10) * 360;
+      const a0001 = (p0001 / 10) * 360;
+
+      const subdial = (cx, cy, r, deg, label) => {
+        const ticks = Array.from({ length: 10 }, (_, i) => {
+          const rad = ((i * 36 - 90) * Math.PI) / 180;
+          const x1 = cx + Math.cos(rad) * (r - 12);
+          const y1 = cy + Math.sin(rad) * (r - 12);
+          const x2 = cx + Math.cos(rad) * (r - 4);
+          const y2 = cy + Math.sin(rad) * (r - 4);
+          const tx = cx + Math.cos(rad) * (r - 24);
+          const ty = cy + Math.sin(rad) * (r - 24) + 5;
+          return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#334155" stroke-width="2.5"/>` +
+            `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="700" fill="#1e293b">${i}</text>`;
+        }).join("");
+        return `
+          <circle cx="${cx}" cy="${cy}" r="${r}" fill="#f8fafc" stroke="#94a3b8" stroke-width="3"/>
+          ${ticks}
+          <text x="${cx}" y="${cy + r + 20}" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="700" fill="#334155">${label}</text>
+          <g transform="rotate(${deg.toFixed(1)} ${cx} ${cy})">
+            <polygon points="${cx},${cy - r + 14} ${cx - 6},${cy + 12} ${cx + 6},${cy + 12}" fill="#dc2626"/>
+            <circle cx="${cx}" cy="${cy}" r="8" fill="#991b1b"/>
+          </g>
+        `;
+      };
+
+      const glare = isQuar
+        ? `<ellipse cx="420" cy="400" rx="140" ry="70" fill="rgba(255,255,255,0.72)" transform="rotate(-18 420 400)"/>`
+        : "";
+
+      const digits = intStr.split("").map((ch, idx) =>
+        `<rect x="${152 + idx * 64}" y="200" width="54" height="74" rx="8" fill="#0f172a" stroke="#475569" stroke-width="2"/>` +
+        `<text x="${179 + idx * 64}" y="254" text-anchor="middle" font-family="monospace" font-size="48" font-weight="700" fill="#f8fafc">${ch}</text>`
+      ).join("");
+
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="640" height="640">
+        <rect width="640" height="640" fill="#0b1220"/>
+        <circle cx="320" cy="320" r="294" fill="#1e293b" stroke="#475569" stroke-width="10"/>
+        <circle cx="320" cy="320" r="268" fill="#eef2f6" stroke="#cbd5e1" stroke-width="6"/>
+        <text x="320" y="165" text-anchor="middle" font-family="sans-serif" font-size="24" font-weight="800" letter-spacing="2" fill="#0f172a">SENSUS 820</text>
+        ${digits}
+        <text x="498" y="250" font-family="sans-serif" font-size="24" font-weight="700" fill="#334155">m³</text>
+        ${subdial(436, 392, 74, a01, "×0,1")}
+        ${subdial(264, 434, 70, a001, "×0,01")}
+        ${subdial(168, 344, 58, a0001, "×0,001")}
+        ${glare}
+      </svg>`;
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    }
+
+    const state = {
+      reading: 1334.299,
+      flow: 0.0,
+      usage24h: 342,
+      billM3: 16.15,
+      battPct: 96,
+      battV: 4.06,
+      powerMode: "battery",
+      conf: "high",
+      leak: false,
+      highUsage: false,
+      offline: false,
+      quar: false,
+      batLow: false,
+      dark: true,
+      compact: false,
+    };
+
+    const PRESETS = {
+      battery: {
+        reading: 1334.299, flow: 0.0, usage24h: 342,
+        billM3: 16.15, battPct: 96, battV: 4.06,
+        powerMode: "battery", conf: "high",
+        leak: false, highUsage: false, offline: false, quar: false, batLow: false,
+      },
+      flowing: {
+        reading: 1334.387, flow: 62.5, usage24h: 495,
+        billM3: 16.29, battPct: 95, battV: 4.05,
+        powerMode: "battery", conf: "high",
+        leak: false, highUsage: false, offline: false, quar: false, batLow: false,
+      },
+      usb: {
+        reading: 1334.299, flow: 10.3, usage24h: 169,
+        billM3: 0.15, battPct: null, battV: 4.79,
+        powerMode: "usb_5v", conf: "high",
+        leak: false, highUsage: false, offline: false, quar: false, batLow: false,
+      },
+      high: {
+        reading: 1335.420, flow: 38.0, usage24h: 1180,
+        billM3: 17.42, battPct: 94, battV: 4.04,
+        powerMode: "battery", conf: "high",
+        leak: false, highUsage: true, offline: false, quar: false, batLow: false,
+      },
+      leak: {
+        reading: 1334.614, flow: 18.4, usage24h: 441,
+        billM3: 16.61, battPct: 92, battV: 4.03,
+        powerMode: "battery", conf: "high",
+        leak: true, highUsage: false, offline: false, quar: false, batLow: false,
+      },
+      quar: {
+        reading: 1334.299, flow: 4.2, usage24h: 280,
+        billM3: 16.15, battPct: 90, battV: 4.02,
+        powerMode: "battery", conf: "low",
+        leak: false, highUsage: false, offline: false, quar: true, batLow: false,
+      },
+      offline: {
+        reading: 1334.299, flow: 0.0, usage24h: 190,
+        billM3: 16.15, battPct: 12, battV: 3.51,
+        powerMode: "battery", conf: "high",
+        leak: false, highUsage: false, offline: true, quar: false, batLow: true,
+      },
+    };
+
+    function render() {
+      const billCost = Number((state.billM3 * TARIFF).toFixed(2));
+      const cost24h = Number(((state.usage24h / 1000) * TARIFF).toFixed(2));
+
+      document.getElementById("sl-meter").value = state.reading;
+      document.getElementById("lbl-meter").textContent = `${state.reading.toFixed(3)} m³`;
+      document.getElementById("sl-flow").value = state.flow;
+      document.getElementById("lbl-flow").textContent = `${state.flow.toFixed(1)} L/h`;
+      document.getElementById("sl-bill").value = state.billM3;
+      document.getElementById("lbl-bill").textContent = `${state.billM3.toFixed(2)} m³ · ${billCost.toFixed(2)} PLN`;
+
+      const lastSeenIso = new Date(Date.now() - (state.offline ? 14 * 3600 : 12 * 60) * 1000).toISOString();
+      const totalL = Math.max(0, Math.round(state.reading * 1000));
+      const digitalM3 = Math.floor(totalL / 1000);
+      const p01 = Math.floor((totalL % 1000) / 100);
+      const p001 = Math.floor((totalL % 100) / 10);
+      const p0001 = totalL % 10;
+      const dialDataUri = buildMockDialSvg(state.reading, state.quar);
+
+      card.setConfig({
+        title: "Water Meter",
+        subtitle: "Sensus 820",
+        currency: "PLN",
+        compact: state.compact,
+        theme_mode: state.dark ? "dark" : "light",
+      });
+
+      photoCard.setConfig({
+        title: "Processed OCR Photo",
+        theme_mode: state.dark ? "dark" : "light",
+      });
+
+      const mockHass = {
+        themes: { darkMode: state.dark },
+        states: {
+          "image.aquatrack_last_ocr_photo": {
+            state: lastSeenIso,
+            attributes: {
+              entity_picture: dialDataUri,
+            },
+          },
+          "sensor.aquatrack_water_meter_total": {
+            state: String(state.reading.toFixed(3)),
+            attributes: {
+              digital_m3: digitalM3,
+              pointer_01: p01,
+              pointer_001: p001,
+              pointer_0001: p0001,
+              confidence: state.conf,
+              last_ocr_status: state.quar ? "quarantined: glare on dial" : "ok",
+              last_seen: lastSeenIso,
+              last_updated: lastSeenIso,
+            },
+          },
+          "sensor.aquatrack_water_usage_24h": { state: String(state.usage24h) },
+          "sensor.aquatrack_last_cycle_usage": { state: "148.0" },
+          "sensor.aquatrack_water_flow_rate": { state: String(state.flow) },
+          "sensor.aquatrack_water_bill_cost": {
+            state: String(billCost),
+            attributes: { tariff_pln_m3: TARIFF },
+          },
+          "sensor.aquatrack_water_bill_usage": { state: String(state.billM3.toFixed(3)) },
+          "sensor.aquatrack_water_24h_cost": { state: String(cost24h) },
+          "sensor.aquatrack_battery_level": {
+            state: state.battPct !== null ? String(state.battPct) : "unavailable",
+            attributes: { battery_voltage: state.battV, power_mode: state.powerMode },
+          },
+          "sensor.aquatrack_battery_voltage": {
+            state: String(state.battV),
+            attributes: { power_mode: state.powerMode },
+          },
+          "sensor.aquatrack_power_mode": { state: state.powerMode },
+          "sensor.aquatrack_ocr_status": {
+            state: state.quar ? "quarantined" : "ok",
+            attributes: {
+              confidence: state.conf,
+              last_ocr_status: state.quar ? "quarantined: glare on dial" : "ok",
+              last_seen: lastSeenIso,
+            },
+          },
+          "binary_sensor.aquatrack_leak_detected": { state: state.leak ? "on" : "off" },
+          "binary_sensor.aquatrack_high_usage_alert": { state: state.highUsage ? "on" : "off" },
+          "binary_sensor.aquatrack_sensor_offline": { state: state.offline ? "on" : "off" },
+          "binary_sensor.aquatrack_ocr_quarantined": { state: state.quar ? "on" : "off" },
+          "binary_sensor.aquatrack_battery_low": { state: state.batLow ? "on" : "off" },
+        },
+      };
+
+      card.hass = mockHass;
+      photoCard.hass = mockHass;
+    }
+
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-preset]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        Object.assign(state, PRESETS[btn.dataset.preset]);
+        render();
+      });
+    });
+
+    document.getElementById("sl-meter").addEventListener("input", (e) => {
+      state.reading = Number(e.target.value);
+      render();
+    });
+
+    document.getElementById("sl-flow").addEventListener("input", (e) => {
+      state.flow = Number(e.target.value);
+      render();
+    });
+
+    document.getElementById("sl-bill").addEventListener("input", (e) => {
+      state.billM3 = Number(e.target.value);
+      render();
+    });
+
+    document.querySelectorAll("[data-theme]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-theme]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.dark = btn.dataset.theme === "dark";
+        document.body.classList.toggle("light", !state.dark);
+        render();
+      });
+    });
+
+    document.querySelectorAll("[data-compact]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-compact]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.compact = btn.dataset.compact === "true";
+        render();
+      });
+    });
+
+    document.querySelectorAll("[data-width]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-width]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("holder").style.width = btn.dataset.width;
+      });
+    });
+
+    render();
+  </script>
+</body>
+</html>
