@@ -74,7 +74,7 @@ LLM_TRANSIENT_RETRIES=1
 
 > **Token Cap & Cost Note**:
 > - Reasoning tokens count against `LLM_MAX_COMPLETION_TOKENS`. Keep `LLM_MAX_COMPLETION_TOKENS=4096` with `LLM_REASONING_EFFORT=medium` (or `2048` with `low`) so responses never hit `finish_reason="length"` with empty content.
-> - On the default 4-hour schedule (6 readings/day), `gpt-6.1-terra` costs roughly **`$0.036–$0.043`/day** (~0.15–0.18 PLN/day, `$1.07–$1.29`/month) at `medium` reasoning, or **`$0.022–$0.027`/day** (~0.09–0.11 PLN/day) at `low` reasoning (Azure Global Standard vs EU Data Zone).
+> - On the default 3-hour schedule (8 readings/day), `gpt-6.1-terra` costs roughly **`$0.048–$0.057`/day** (~0.20–0.24 PLN/day, `$1.43–$1.71`/month) at `medium` reasoning, or **`$0.030–$0.036`/day** (~0.12–0.15 PLN/day) at `low` reasoning (Azure Global Standard vs EU Data Zone).
 > - Never commit `backend/.env`; rotate your Azure API key in Azure AI Foundry if it was exposed during initial setup.
 
 ### 2. Build and Start the Container

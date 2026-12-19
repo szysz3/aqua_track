@@ -12,7 +12,7 @@
 #   5. Applies low-power + UART TXD + `dtparam=audio=off` (GPIO 18 PWM) overlays
 #   6. Detects whether a reboot is needed to activate I2C / audio=off / camera / Witty Pi
 #      (exits with code 42 in --non-interactive mode so `deploy_to_rpi.sh` can reboot & resume)
-#   7. Post-reboot: configures Witty Pi 4 L3V7 registers + 4h schedule, tests the 16-LED
+#   7. Post-reboot: configures Witty Pi 4 L3V7 registers + 3h schedule, tests the 16-LED
 #      NeoPixel ring, checks HQ Camera, and runs full hardware + backend `--self-test`
 #   8. Optionally runs a live OCR test (`--test-ocr`), installs systemd (`--enable-service`),
 #      or starts M12 focus preview (`--preview`)
@@ -580,7 +580,7 @@ if [ "${ALLOW_NO_WITTYPI}" = "false" ]; then
     exit 1
   fi
 
-  info "Configuring Witty Pi 4 L3V7 low-power registers & 4h schedule..."
+  info "Configuring Witty Pi 4 L3V7 low-power registers & 3h schedule..."
   run_root_with_env "${EDGE_DIR}/scripts/setup_wittypi.sh"
   ok "Witty Pi 4 L3V7 configured and ALARM1 armed"
 else

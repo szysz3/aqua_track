@@ -43,17 +43,17 @@ echo "=== Configuring Witty Pi 4 L3V7 for AquaTrack ==="
 #    3.2V LiPo cutoff (REG 19=32), L3V7 USB-C auto-boot OFF (REG 22=0 on fw 0x37).
 sudo "${SCRIPT_DIR}/aqua_env/bin/python" "${SCRIPT_DIR}/capture_and_push.py" --configure-wittypi
 
-# 2. Install periodic schedule.wpi (every 4 hours = 6x/day; auto-updated if changed in /setup UI).
+# 2. Install periodic schedule.wpi (every 3 hours = 8x/day; auto-updated if changed in /setup UI).
 #    Uses UUGear's `ON M2 WAIT` pattern so Witty Pi programs ONLY the next startup alarm (ALARM1)
 #    without leaving a conflicting pending shutdown alarm (ALARM2) when AquaTrack powers off at ~25s.
 #    Shutdown is triple-guarded by capture_and_push.py, SIGALRM (85s), and systemd ExecStopPost (120s).
 if [ -n "${WITTYPI_DIR}" ] && [ -d "${WITTYPI_DIR}" ]; then
   cat << 'EOF' | sudo tee "${WITTYPI_DIR}/schedule.wpi" >/dev/null
-# Managed by AquaTrack (wake_interval_minutes=240)
+# Managed by AquaTrack (wake_interval_minutes=180)
 BEGIN 2026-01-01 00:00:00
 END   2035-12-31 23:59:59
 ON    M2 WAIT
-OFF   H3 M58
+OFF   H2 M58
 EOF
   echo "Wrote ${WITTYPI_DIR}/schedule.wpi"
 

@@ -78,7 +78,7 @@ DEFAULT_CALIBRATION: Dict[str, Any] = {
     "led_brightness": 0.22,
     "led_color_rgb": [255, 200, 160],
     "exposure_ev": -0.4,
-    "wake_interval_minutes": 240,
+    "wake_interval_minutes": 180,
 }
 
 
@@ -575,7 +575,7 @@ class Database:
                     """
                 ).fetchone()
 
-            wake_min = int(calib.get("wake_interval_minutes", 240))
+            wake_min = int(calib.get("wake_interval_minutes", 180))
 
             # Hardware telemetry (battery, power_mode, garage pipe temperature, staleness)
             batt_v = hw_event["battery_voltage"] if hw_event else None
@@ -708,10 +708,11 @@ class Database:
                     delta_24h_m3 = round(raw_delta_24h, 3)
 
             # Continuous leak detection on automatic readings only (excludes manual baseline edits).
-            # With coarse wake intervals (>= 3h, e.g. default 4h), require 6 consecutive intervals
-            # (24h, spanning overnight sleep hours) so normal daytime usage never false-triggers.
-            # With finer intervals (< 3h), require at least 6h of continuous flow (min 3 intervals,
-            # e.g. 3×2h or 6×1h) so short daytime bursts on a 1h schedule do not false-trigger.
+            # With coarse wake intervals (>= 2.75h, i.e. 3h+ allowing slight RTC/boot jitter),
+            # require 6 consecutive intervals (18h at 3h default, 24h at 4h, spanning overnight
+            # sleep hours) so normal daytime usage never false-triggers.
+            # With finer intervals (< 2.75h), require at least 6h of continuous flow (min 3
+            # intervals, e.g. 3×2h or 6×1h) so short daytime bursts on a 1h schedule do not false-trigger.
             leak_threshold_lph = float(calib.get("continuous_leak_lph", 3.0))
             leak_detected = False
             if len(recent_auto) >= 4:
@@ -729,7 +730,7 @@ class Database:
 
                 if len(intervals) >= 3:
                     avg_dt_h = sum(dt_h for dt_h, _, _ in intervals[:3]) / 3.0
-                    if avg_dt_h >= 3.0:
+                    if avg_dt_h >= 2.75:
                         required_intervals = 6
                     elif avg_dt_h < 1.5:
                         required_intervals = max(3, min(12, math.ceil(6.0 / max(0.1, avg_dt_h))))

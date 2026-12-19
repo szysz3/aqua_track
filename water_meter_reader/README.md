@@ -97,7 +97,7 @@ After rebooting (re-create `/tmp/aquatrack_maintenance` right away if `aquatrack
 touch /tmp/aquatrack_maintenance
 cd ~/aqua_track/water_meter_reader
 
-# 5. Program Witty Pi 4 L3V7 registers (LED blink off, dummy load off, 3.2V cutoff) & 4h schedule.wpi
+# 5. Program Witty Pi 4 L3V7 registers (LED blink off, dummy load off, 3.2V cutoff) & 3h schedule.wpi
 sudo ./scripts/setup_wittypi.sh
 ```
 
@@ -179,7 +179,7 @@ Check `http://<DOCKER_HOST_IP>:8080/setup` to confirm the upright `1024×1024` p
 | `NeoPixel unavailable (rpi_ws281x: ...)` | Not running as root, missing `rpi-ws281x`, or onboard audio claiming PWM0 | Run with `sudo`, confirm `dtparam=audio=off` in `/boot/firmware/config.txt` + reboot, test with `sudo aqua_env/bin/python led.py --test`. |
 | `Witty Pi I2C: source=none` | I2C disabled or HAT not seated | Run `sudo i2cdetect -y 1` (should show `0x08`). Re-run `sudo raspi-config nonint do_i2c 0`. |
 | Pi shuts down but Witty Pi keeps 5V rail on | `enable_uart=1` missing or serial console holding `TXD` | Re-run `./scripts/optimize_battery_pi.sh` and reboot; verify `enable_uart=1` and `dtoverlay=disable-bt` are in `/boot/firmware/config.txt`. |
-| Pi does not wake up after 4 hours | `ALARM1` was not armed before shutdown | Run `sudo ./scripts/setup_wittypi.sh`, then verify `ALARM1_armed=True` via `--self-test`. |
+| Pi does not wake up after 3 hours | `ALARM1` was not armed before shutdown | Run `sudo ./scripts/setup_wittypi.sh`, then verify `ALARM1_armed=True` via `--self-test`. |
 | Backend unreachable on boot | Slow Wi-Fi association or wrong IP/port | Confirm static IP & `AQUATRACK_PORT` on Docker host; inspect logs with `sudo journalctl -u aquatrack-oneshot.service -b -1`. |
 
 ---
@@ -205,7 +205,8 @@ Physics-based runtime model for **Raspberry Pi Zero 2 W + HQ Camera + 6-LED NeoP
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Every 1 hour** | 24 | `49.9 mAh/day` | `12.2 mAh/day` | `62.1 mAh/day` | ~4.5 mo / **~3.5–4.5 months** |
 | **Every 2 hours** | 12 | `25.0 mAh/day` | `12.2 mAh/day` | `37.2 mAh/day` | ~7.5 mo / **~6–7.5 months** |
-| **Every 4 hours (Default)** | 6 | `12.5 mAh/day` | `12.2 mAh/day` | `24.7 mAh/day` | ~11.3 mo / **~8–10 months** |
+| **Every 3 hours (Default)** | 8 | `16.6 mAh/day` | `12.2 mAh/day` | `28.8 mAh/day` | ~9.7 mo / **~7.5–9 months** |
+| **Every 4 hours** | 6 | `12.5 mAh/day` | `12.2 mAh/day` | `24.7 mAh/day` | ~11.3 mo / **~8–10 months** |
 | **Every 6 hours** | 4 | `8.3 mAh/day` | `12.2 mAh/day` | `20.5 mAh/day` | ~13.6 mo / **~11–13 months** |
 | **Twice Daily** | 2 | `4.2 mAh/day` | `12.2 mAh/day` | `16.4 mAh/day` | ~17.0 mo / **~14–16 months** |
 

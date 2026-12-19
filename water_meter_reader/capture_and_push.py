@@ -85,7 +85,7 @@ def load_edge_config(
         "analogue_gain": 2.0,     # Used only when exposure_mode == "manual"
         "awb_mode": "indoor",     # Stabilizes IMX477 AWB under warm WS2812B LEDs ("auto", "indoor", "incandescent", "tungsten", "fluorescent")
         "colour_gains": None,     # Optional fixed [r_gain, b_gain] tuple (disables AWB when set)
-        "wake_interval_minutes": 240,
+        "wake_interval_minutes": 180,
     }
     if CONFIG_PATH.exists():
         try:

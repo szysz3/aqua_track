@@ -1332,3 +1332,43 @@ def test_manual_baseline_flow_guard_headers_and_1h_leak_window(tmp_path: Path):
     summary_after_manual = db.compute_telemetry_summary()
     assert summary_after_manual["reading_m3"] == 1330.080
     assert summary_after_manual["flow_rate_lph"] == 5.0
+
+
+def test_default_3h_wake_interval_and_jitter_safe_leak_detection(tmp_path: Path):
+    app = create_app(settings=Settings(data_dir=tmp_path))
+    db = app.state.db
+    client = TestClient(app)
+
+    assert client.get("/api/meter/calibration").json()["wake_interval_minutes"] == 180
+
+    # Slight negative RTC/boot jitter on a 3h schedule (2.99h avg) must stay on the
+    # 6-interval rule (18h, spanning overnight) rather than flipping down to 3 intervals (9h).
+    t0 = datetime(2026, 12, 1, 8, 0, tzinfo=timezone.utc)
+    offsets_min = [0, 179, 358, 538, 717, 896, 1076]
+    for i, off_m in enumerate(offsets_min[:4]):
+        val = round(1330.000 + i * 0.015, 3)
+        dig, p01, p001, p0001 = decompose_reading_m3(val)
+        db.insert_reading(
+            reading_m3=val,
+            digital_m3=dig,
+            pointer_01=p01,
+            pointer_001=p001,
+            pointer_0001=p0001,
+            source="automatic",
+            created_at=t0 + timedelta(minutes=off_m),
+        )
+    assert db.compute_telemetry_summary()["leak_detected"] is False
+
+    for i, off_m in enumerate(offsets_min[4:], start=4):
+        val = round(1330.000 + i * 0.015, 3)
+        dig, p01, p001, p0001 = decompose_reading_m3(val)
+        db.insert_reading(
+            reading_m3=val,
+            digital_m3=dig,
+            pointer_01=p01,
+            pointer_001=p001,
+            pointer_0001=p0001,
+            source="automatic",
+            created_at=t0 + timedelta(minutes=off_m),
+        )
+    assert db.compute_telemetry_summary()["leak_detected"] is True

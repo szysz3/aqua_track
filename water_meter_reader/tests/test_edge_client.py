@@ -557,3 +557,27 @@ def test_sync_schedule_atomic_write_and_rpicam_awb_fallback(tmp_path: Path, monk
     out = capture_and_push.capture_still_jpeg({"awb_mode": "indoor"}, _NoLeds())
     assert out == b"\xff\xd8\xff"
     assert "--awb" in captured_cmds[0] and "indoor" in captured_cmds[0]
+
+
+def test_default_wake_interval_is_180_minutes_and_formats_h2_m58(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(capture_and_push, "CONFIG_PATH", tmp_path / "missing_edge_config.json")
+    cfg = capture_and_push.load_edge_config()
+    assert cfg["wake_interval_minutes"] == 180
+
+    wp = tmp_path / "wittypi"
+    wp.mkdir()
+    (wp / "runScript.sh").write_text("#!/bin/sh\nexit 0\n")
+    sched = wp / "schedule.wpi"
+    sched.write_text("# Managed by AquaTrack (wake_interval_minutes=240)\nON M2 WAIT\nOFF H3 M58\n")
+    monkeypatch.setenv("WITTYPI_DIR", str(wp))
+    monkeypatch.setattr(capture_and_push, "wait_for_wittypi_alarm_ready", lambda **kw: None)
+    monkeypatch.setattr(
+        capture_and_push.subprocess,
+        "run",
+        lambda cmd, **kw: types.SimpleNamespace(returncode=0),
+    )
+
+    assert capture_and_push.sync_wittypi_schedule_if_changed(240, 180) is True
+    updated = sched.read_text()
+    assert "wake_interval_minutes=180" in updated
+    assert "OFF   H2 M58" in updated

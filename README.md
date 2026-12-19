@@ -14,7 +14,7 @@ Dark Garage (Witty Pi 4 L3V7 + 3.7V 10,000 mAh LiPo, V2.3 Edge-On 3D-Printed Enc
 │ + UUGear Witty Pi 4 L3V7 (I2C 0x08, fw 0x37, PCF85063A RTC, LM75B Temp) │
 │                                                                         │
 │ 1. Deep sleep (~0.30 mA; 5V boost rail & NeoPixels cut to 0.00 mA)      │
-│ 2. RTC wakes Pi (every 4h default) -> reads LiPo V/%, mode & pipe °C    │
+│ 2. RTC wakes Pi (every 3h default) -> reads LiPo V/%, mode & pipe °C    │
 │ 3. Lights 6 anti-glare NeoPixels BEFORE ISP start, locks indoor AWB     │
 │    & centre-weighted AE (EV -0.4), auto-brackets if clipped/dark        │
 │ 4. POST /api/meter/ingest -> Docker Backend (X-Capture-Id + retry)      │
@@ -139,7 +139,7 @@ sudo ~/aqua_track/water_meter_reader/aqua_env/bin/python ~/aqua_track/water_mete
    ```
 4. **Verify one full sleep → wake → halt cycle:**
    - ~15–20 s after halt, **all Pi & Witty Pi LEDs must turn completely dark** (5V boost rail cut).
-   - On the next scheduled wake (default 4h; or temporarily set `wake_interval_minutes=10` in `/setup` to test quickly, then restore `240`), confirm in Home Assistant that `sensor.aquatrack_power_mode` flips to **`battery`**, `sensor.aquatrack_battery_level` shows `%`, the reading updates, and the Pi halts + cuts 5V ~30–40 s later.
+   - On the next scheduled wake (default 3h; or temporarily set `wake_interval_minutes=10` in `/setup` to test quickly, then restore `180`), confirm in Home Assistant that `sensor.aquatrack_power_mode` flips to **`battery`**, `sensor.aquatrack_battery_level` shows `%`, the reading updates, and the Pi halts + cuts 5V ~30–40 s later.
 
 > **Re-entering Maintenance Mode Later:** Create an empty file named `aquatrack_maintenance` on the microSD boot partition (`/boot/firmware/aquatrack_maintenance`), OR right after waking run `touch /tmp/aquatrack_maintenance && sudo shutdown -c`.
 
@@ -242,8 +242,9 @@ Recommended daily Docker-host cron backup (03:00):
 | Wake Schedule | Readings / 24h | Typical `medium` Reasoning (24h, Global / EU) | Typical `medium` Reasoning (30d, Global / EU) | Realistic 10 Ah LiPo Life* |
 | :--- | :---: | :---: | :---: | :---: |
 | **Every 6 hours** | 4 | `$0.024` / `$0.029` (~0.10–0.12 PLN) | `$0.71` / `$0.86` (~3.0–3.6 PLN) | ~11–13 months |
-| **Every 4 hours (default)** | 6 | **`$0.036` / `$0.043`** (~0.15–0.18 PLN) | **`$1.07` / `$1.29`** (~4.4–5.3 PLN) | **~8–10 months** |
+| **Every 4 hours** | 6 | `$0.036` / `$0.043` (~0.15–0.18 PLN) | `$1.07` / `$1.29` (~4.4–5.3 PLN) | ~8–10 months |
+| **Every 3 hours (default)** | 8 | **`$0.048` / `$0.057`** (~0.20–0.24 PLN) | **`$1.43` / `$1.71`** (~5.9–7.1 PLN) | **~7.5–9 months** |
 | **Every 2 hours** | 12 | `$0.071` / `$0.086` (~0.30–0.36 PLN) | `$2.14` / `$2.57` (~8.9–10.7 PLN) | ~6–7.5 months |
 | **Every 1 hour** | 24 | `$0.143` / `$0.171` (~0.59–0.71 PLN) | `$4.28` / `$5.14` (~17.8–21.3 PLN) | ~3.5–4.5 months |
 
-*\*Switching to `LLM_REASONING_EFFORT=low` with `LLM_MAX_COMPLETION_TOKENS=2048` lowers 4h costs to ~`$0.022–$0.027`/day (~2.8–3.3 PLN/month). Add ~15–20% headroom if glare/disagreements trigger Pass-2 verification retries. See [Battery Runtime & Power Budget](water_meter_reader/README.md#battery-runtime--power-budget) for the full power budget breakdown.*
+*\*Switching to `LLM_REASONING_EFFORT=low` with `LLM_MAX_COMPLETION_TOKENS=2048` lowers 3h costs to ~`$0.030–$0.036`/day (~3.7–4.4 PLN/month). Add ~15–20% headroom if glare/disagreements trigger Pass-2 verification retries. See [Battery Runtime & Power Budget](water_meter_reader/README.md#battery-runtime--power-budget) for the full power budget breakdown.*
