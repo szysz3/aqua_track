@@ -35,6 +35,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
@@ -42,6 +43,7 @@ from battery_telemetry import (
     configure_wittypi_low_power,
     is_wittypi_startup_alarm_set,
     read_battery_status,
+    read_wittypi_rtc_status,
 )
 from led import DEFAULT_ACTIVE_INDICES, DEFAULT_WARM_WHITE, NeoPixelController
 
@@ -579,8 +581,10 @@ def wait_for_wittypi_alarm_ready(
         )
         time.sleep(0.8)
 
-    # Self-healing fallback: if ALARM1 is STILL unset or stale/past in hardware, trigger runScript.sh now
+    # Self-healing fallback: if ALARM1 is STILL unset/stale OR RTC is unsynced (e.g. after
+    # pulling the LiPo), sync RTC first (when system time is valid) and then re-run runScript.sh.
     run_script = wittypi_dir / "runScript.sh"
+    sync_script = wittypi_dir / "syncTime.sh"
     sched_path = wittypi_dir / "schedule.wpi"
     if (
         self_heal
@@ -588,6 +592,27 @@ def wait_for_wittypi_alarm_ready(
         and run_script.exists()
         and sched_path.exists()
     ):
+        rtc_status = read_wittypi_rtc_status()
+        if (
+            rtc_status is not None
+            and not rtc_status.valid
+            and sync_script.exists()
+            and datetime.now().year >= 2024
+        ):
+            logger.warning(
+                "Witty Pi RTC is invalid (%s)! Self-healing via %s...",
+                rtc_status.reason,
+                sync_script,
+            )
+            try:
+                subprocess.run(
+                    ["/bin/bash", str(sync_script)],
+                    cwd=str(wittypi_dir),
+                    timeout=10,
+                    check=False,
+                )
+            except Exception as exc:
+                logger.error("Self-healing syncTime.sh failed: %s", exc)
         logger.warning(
             "Witty Pi ALARM1 was unset/stale before shutdown! Self-healing via %s...",
             run_script,
@@ -598,6 +623,32 @@ def wait_for_wittypi_alarm_ready(
             )
         except Exception as exc:
             logger.error("Self-healing runScript.sh failed: %s", exc)
+
+
+def check_wittypi_init_script(
+    wittypi_dir: Optional[Path],
+    init_path: Path = Path("/etc/init.d/wittypi"),
+) -> Optional[str]:
+    """
+    Validates `/etc/init.d/wittypi` does not reference a broken or `/tmp/wittypi`
+    daemon path. Returns an error message when broken, or `None` when healthy or absent.
+    """
+    if not init_path.is_file():
+        return None
+    try:
+        content = init_path.read_text(encoding="utf-8", errors="replace")
+    except Exception as exc:
+        return f"Could not read {init_path}: {exc}"
+    match = re.search(r"^\s*(\S+/daemon\.sh)(?:\s|$)", content, re.MULTILINE)
+    if not match:
+        return f"{init_path} does not invoke daemon.sh"
+    daemon_path = Path(match.group(1))
+    if str(daemon_path).startswith("/tmp/") or not daemon_path.exists():
+        expected = f"{wittypi_dir}/daemon.sh" if wittypi_dir else "<wittypi_dir>/daemon.sh"
+        return (
+            f"{init_path} points to broken path '{daemon_path}' (expected '{expected}')"
+        )
+    return None
 
 
 def sync_wittypi_schedule_if_changed(old_wake_min: Any, new_wake_min: Any) -> bool:
@@ -772,6 +823,7 @@ def run_self_test(
         print("  FAIL: Witty Pi software directory not found (install WittyPi4 or pass --allow-no-wittypi)")
 
     battery = read_battery_status()
+    rtc_status = read_wittypi_rtc_status()
     fw_str = f"0x{battery.firmware_id:02X}" if battery.firmware_id is not None else "n/a"
     alarm_armed = is_wittypi_startup_alarm_set(
         require_future=True, max_future_days=_alarm_max_future_days(wittypi_dir)
@@ -781,6 +833,29 @@ def run_self_test(
         f"V={battery.voltage}V, pct={battery.percent}%, mode={battery.power_mode}, "
         f"temp={battery.temperature_c}C, ALARM1_armed={alarm_armed}"
     )
+    if rtc_status is not None:
+        rtc_str = rtc_status.rtc_time.isoformat(sep=" ") if rtc_status.rtc_time else "invalid"
+        print(
+            f"Witty Pi RTC     : {rtc_str} "
+            f"(OS_flag={rtc_status.oscillator_stopped}, valid={rtc_status.valid})"
+        )
+        if not rtc_status.valid and not allow_no_wittypi:
+            ok = False
+            print(
+                f"  FAIL: {rtc_status.reason} "
+                "(check /etc/init.d/wittypi & run sudo ~/wittypi/syncTime.sh then setup_wittypi.sh)"
+            )
+        elif rtc_status.rtc_time is not None:
+            sys_now = datetime.now()
+            if sys_now.year >= 2024 and abs((rtc_status.rtc_time - sys_now).total_seconds()) > 300:
+                print(
+                    f"  WARNING: Witty Pi RTC ({rtc_str}) differs from system time "
+                    f"({sys_now.isoformat(sep=' ', timespec='seconds')}) by >5 min"
+                )
+    init_err = check_wittypi_init_script(wittypi_dir) if not allow_no_wittypi else None
+    if init_err:
+        ok = False
+        print(f"  FAIL: {init_err}")
     if battery.source == "none" and not allow_no_wittypi:
         ok = False
         print("  FAIL: Witty Pi 4 L3V7 not detected on I2C bus 1 (0x08)")

@@ -13,7 +13,7 @@ import led
 
 
 class _FakeSMBus:
-    def __init__(self, fw_id: int = 0x37, power_mode: int = 2, alarm_regs=None) -> None:
+    def __init__(self, fw_id: int = 0x37, power_mode: int = 2, alarm_regs=None, rtc_regs=None) -> None:
         self.fw_id = fw_id
         self.power_mode = power_mode
         self.alarm_regs = alarm_regs or {
@@ -22,6 +22,7 @@ class _FakeSMBus:
             battery_telemetry.REG_CONF_HOUR_ALARM1: 0x04,
             battery_telemetry.REG_CONF_DAY_ALARM1: 0x80,
         }
+        self.rtc_regs = rtc_regs or {}
         self.writes = []
         self.closed = False
 
@@ -36,6 +37,8 @@ class _FakeSMBus:
             return self.power_mode
         if reg in self.alarm_regs:
             return self.alarm_regs[reg]
+        if reg in self.rtc_regs:
+            return self.rtc_regs[reg]
         return 0
 
     def read_word_data(self, addr: int, reg: int) -> int:
@@ -581,3 +584,143 @@ def test_default_wake_interval_is_180_minutes_and_formats_h2_m58(tmp_path: Path,
     updated = sched.read_text()
     assert "wake_interval_minutes=180" in updated
     assert "OFF   H2 M58" in updated
+
+
+def test_wittypi_rtc_os_flag_and_year_validation(monkeypatch):
+    from datetime import datetime
+
+    # Exact bytes from unsynced/reset L3V7: 0000-01-01 00:07:20 with OS flag (0x80) set
+    # and ALARM1 = day 01 03:00:00 (must NOT report ALARM1_armed=True!)
+    os_bus = _FakeSMBus(
+        alarm_regs={
+            battery_telemetry.REG_CONF_SECOND_ALARM1: 0x00,
+            battery_telemetry.REG_CONF_MINUTE_ALARM1: 0x00,
+            battery_telemetry.REG_CONF_HOUR_ALARM1: 0x03,
+            battery_telemetry.REG_CONF_DAY_ALARM1: 0x01,
+        },
+        rtc_regs={
+            battery_telemetry.REG_RTC_SECONDS: 0xA0,
+            battery_telemetry.REG_RTC_MINUTES: 0x07,
+            battery_telemetry.REG_RTC_HOURS: 0x00,
+            battery_telemetry.REG_RTC_DAYS: 0x01,
+            battery_telemetry.REG_RTC_MONTHS: 0x01,
+            battery_telemetry.REG_RTC_YEARS: 0x00,
+        },
+    )
+    monkeypatch.setitem(sys.modules, "smbus2", types.SimpleNamespace(SMBus=lambda _: os_bus))
+    status = battery_telemetry.read_wittypi_rtc_status()
+    assert status is not None
+    assert status.oscillator_stopped is True
+    assert status.valid is False
+    assert battery_telemetry.is_wittypi_startup_alarm_set(require_future=True) is False
+
+    # OS cleared, but year still 0x00 -> still invalid/unsynced
+    yr0_bus = _FakeSMBus(
+        alarm_regs=os_bus.alarm_regs,
+        rtc_regs={**os_bus.rtc_regs, battery_telemetry.REG_RTC_SECONDS: 0x20},
+    )
+    monkeypatch.setitem(sys.modules, "smbus2", types.SimpleNamespace(SMBus=lambda _: yr0_bus))
+    status_yr0 = battery_telemetry.read_wittypi_rtc_status()
+    assert status_yr0 is not None
+    assert status_yr0.oscillator_stopped is False
+    assert status_yr0.valid is False
+    assert battery_telemetry.is_wittypi_startup_alarm_set(require_future=True) is False
+
+    # Synced L3V7: 2026-12-19 22:26:35, ALARM1 = 20 03:00:00 -> valid & armed
+    good_bus = _FakeSMBus(
+        alarm_regs={
+            battery_telemetry.REG_CONF_SECOND_ALARM1: 0x00,
+            battery_telemetry.REG_CONF_MINUTE_ALARM1: 0x00,
+            battery_telemetry.REG_CONF_HOUR_ALARM1: 0x03,
+            battery_telemetry.REG_CONF_DAY_ALARM1: 0x20,
+        },
+        rtc_regs={
+            battery_telemetry.REG_RTC_SECONDS: 0x35,
+            battery_telemetry.REG_RTC_MINUTES: 0x26,
+            battery_telemetry.REG_RTC_HOURS: 0x22,
+            battery_telemetry.REG_RTC_DAYS: 0x19,
+            battery_telemetry.REG_RTC_MONTHS: 0x12,
+            battery_telemetry.REG_RTC_YEARS: 0x26,
+        },
+    )
+    monkeypatch.setitem(sys.modules, "smbus2", types.SimpleNamespace(SMBus=lambda _: good_bus))
+    status_good = battery_telemetry.read_wittypi_rtc_status()
+    assert status_good is not None
+    assert status_good.oscillator_stopped is False
+    assert status_good.valid is True
+    assert status_good.rtc_time == datetime(2026, 12, 19, 22, 26, 35)
+    assert battery_telemetry.is_wittypi_startup_alarm_set(require_future=True) is True
+
+
+def test_check_wittypi_init_script_and_sync_time_self_heal(tmp_path: Path, monkeypatch):
+    wp = tmp_path / "wittypi"
+    wp.mkdir()
+    daemon = wp / "daemon.sh"
+    daemon.write_text("#!/bin/sh\n")
+    (wp / "schedule.wpi").write_text("# Managed by AquaTrack (wake_interval_minutes=180)\nON M2 WAIT\nOFF H2 M58\n")
+    (wp / "syncTime.sh").write_text("#!/bin/sh\n")
+    (wp / "runScript.sh").write_text("#!/bin/sh\n")
+
+    broken_init = tmp_path / "wittypi_init_broken"
+    broken_init.write_text("    start)\n        /tmp/wittypi/daemon.sh &\n        ;;\n")
+    err = capture_and_push.check_wittypi_init_script(wp, init_path=broken_init)
+    assert err is not None and "/tmp/wittypi/daemon.sh" in err
+
+    good_init = tmp_path / "wittypi_init_good"
+    good_init.write_text(f"    start)\n        {daemon} &\n        ;;\n")
+    assert capture_and_push.check_wittypi_init_script(wp, init_path=good_init) is None
+
+    # wait_for_wittypi_alarm_ready runs syncTime.sh BEFORE runScript.sh when RTC is invalid
+    monkeypatch.setenv("WITTYPI_DIR", str(wp))
+    bad_rtc = _FakeSMBus(
+        alarm_regs={
+            battery_telemetry.REG_CONF_SECOND_ALARM1: 0x00,
+            battery_telemetry.REG_CONF_MINUTE_ALARM1: 0x00,
+            battery_telemetry.REG_CONF_HOUR_ALARM1: 0x03,
+            battery_telemetry.REG_CONF_DAY_ALARM1: 0x01,
+        },
+        rtc_regs={
+            battery_telemetry.REG_RTC_SECONDS: 0xA0,
+            battery_telemetry.REG_RTC_MINUTES: 0x03,
+            battery_telemetry.REG_RTC_HOURS: 0x00,
+            battery_telemetry.REG_RTC_DAYS: 0x01,
+            battery_telemetry.REG_RTC_MONTHS: 0x01,
+            battery_telemetry.REG_RTC_YEARS: 0x00,
+        },
+    )
+    monkeypatch.setitem(sys.modules, "smbus2", types.SimpleNamespace(SMBus=lambda _: bad_rtc))
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        if cmd[0] == "pgrep":
+            return types.SimpleNamespace(returncode=1)
+        return types.SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(capture_and_push.subprocess, "run", fake_run)
+    capture_and_push.wait_for_wittypi_alarm_ready(max_wait_s=0.0, self_heal=True)
+    scripts = [Path(c[1]).name for c in calls if len(c) > 1 and c[0] == "/bin/bash"]
+    assert scripts == ["syncTime.sh", "runScript.sh"]
+
+    # When RTC is valid (2026) and only ALARM1 is cleared, syncTime.sh is NOT re-run
+    valid_rtc_no_alarm = _FakeSMBus(
+        alarm_regs={
+            battery_telemetry.REG_CONF_SECOND_ALARM1: 0x00,
+            battery_telemetry.REG_CONF_MINUTE_ALARM1: 0x00,
+            battery_telemetry.REG_CONF_HOUR_ALARM1: 0x00,
+            battery_telemetry.REG_CONF_DAY_ALARM1: 0x00,
+        },
+        rtc_regs={
+            battery_telemetry.REG_RTC_SECONDS: 0x35,
+            battery_telemetry.REG_RTC_MINUTES: 0x26,
+            battery_telemetry.REG_RTC_HOURS: 0x22,
+            battery_telemetry.REG_RTC_DAYS: 0x19,
+            battery_telemetry.REG_RTC_MONTHS: 0x12,
+            battery_telemetry.REG_RTC_YEARS: 0x26,
+        },
+    )
+    monkeypatch.setitem(sys.modules, "smbus2", types.SimpleNamespace(SMBus=lambda _: valid_rtc_no_alarm))
+    calls.clear()
+    capture_and_push.wait_for_wittypi_alarm_ready(max_wait_s=0.0, self_heal=True)
+    scripts = [Path(c[1]).name for c in calls if len(c) > 1 and c[0] == "/bin/bash"]
+    assert scripts == ["runScript.sh"]

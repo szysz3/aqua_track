@@ -436,12 +436,54 @@ if command -v raspi-config >/dev/null 2>&1; then
   run_root raspi-config nonint do_i2c 0 || true
 fi
 
+repair_wittypi_init_script() {
+  local wittypi_dir="$1"
+  local init_script="/etc/init.d/wittypi"
+  local target_daemon="${wittypi_dir}/daemon.sh"
+  [ -f "${init_script}" ] || return 0
+  [ -f "${target_daemon}" ] || return 0
+
+  local rc=0
+  run_root python3 - "${init_script}" "${target_daemon}" << 'PYEOF' || rc=$?
+import os, re, sys
+init_path, target_daemon = sys.argv[1], sys.argv[2]
+with open(init_path, "r", encoding="utf-8", errors="replace") as f:
+    lines = f.readlines()
+changed = False
+pattern = re.compile(r"^(\s*)(\S+/daemon\.sh)(\s*(?:&.*)?\n?)$")
+new_lines = []
+for line in lines:
+    m = pattern.match(line)
+    if m and m.group(2) != target_daemon and (m.group(2).startswith("/tmp/") or not os.path.exists(m.group(2))):
+        new_lines.append(f"{m.group(1)}{target_daemon}{m.group(3)}")
+        changed = True
+    else:
+        new_lines.append(line)
+if changed:
+    with open(init_path, "w", encoding="utf-8") as f:
+        f.writelines(new_lines)
+    sys.exit(10)
+sys.exit(0)
+PYEOF
+  if [ "${rc}" -eq 10 ]; then
+    run_root systemctl daemon-reload
+    ok "Repaired ${init_script} to point to ${target_daemon}"
+    return 0
+  elif [ "${rc}" -ne 0 ]; then
+    warn "Could not inspect/repair ${init_script} (rc=${rc})"
+    return 1
+  fi
+  return 0
+}
+
 # 2. Install UUGear Witty Pi 4 software into ~/wittypi (if missing)
 WITTYPI_DIR="$(detect_wittypi_dir)"
 JUST_INSTALLED_WITTYPI="false"
 if [ -z "${WITTYPI_DIR}" ] && [ "${ALLOW_NO_WITTYPI}" = "false" ] && [ "${SKIP_WITTYPI_INSTALL}" = "false" ]; then
   info "UUGear Witty Pi 4 software not found — installing into ${PI_HOME}/wittypi..."
-  TMP_INSTALL="$(mktemp /tmp/wittypi4_install.XXXXXX.sh)"
+  # Download inside PI_HOME (never /tmp) because UUGear's install.sh derives the
+  # /etc/init.d/wittypi daemon.sh path from $(dirname "$0").
+  TMP_INSTALL="$(mktemp "${PI_HOME}/.wittypi4_install.XXXXXX.sh")"
   wget -qO "${TMP_INSTALL}" https://www.uugear.com/repo/WittyPi4/install.sh
   export DEBIAN_FRONTEND=noninteractive
   (cd "${PI_HOME}" && run_root_with_env sh "${TMP_INSTALL}" </dev/null)
@@ -450,11 +492,13 @@ if [ -z "${WITTYPI_DIR}" ] && [ "${ALLOW_NO_WITTYPI}" = "false" ] && [ "${SKIP_W
   WITTYPI_DIR="$(detect_wittypi_dir)"
   if [ -n "${WITTYPI_DIR}" ]; then
     JUST_INSTALLED_WITTYPI="true"
+    repair_wittypi_init_script "${WITTYPI_DIR}" || true
     ok "Installed Witty Pi 4 software at ${WITTYPI_DIR}"
   else
     warn "Witty Pi 4 installer finished, but ~/wittypi was not found automatically."
   fi
 elif [ -n "${WITTYPI_DIR}" ]; then
+  repair_wittypi_init_script "${WITTYPI_DIR}" || true
   ok "Witty Pi 4 software found at ${WITTYPI_DIR}"
 fi
 
@@ -578,6 +622,21 @@ if [ "${ALLOW_NO_WITTYPI}" = "false" ]; then
     err "Witty Pi 4 L3V7 not detected at I2C 0x08! Check the 40-pin header seating (or pass --allow-no-wittypi for bench testing without HAT)."
     printf '%s\n' "${I2C_OUT}" >&2
     exit 1
+  fi
+
+  if [ -n "${WITTYPI_DIR}" ] && [ -f /etc/init.d/wittypi ]; then
+    repair_wittypi_init_script "${WITTYPI_DIR}" || true
+    if ! pgrep -f "${WITTYPI_DIR}/daemon.sh" >/dev/null 2>&1; then
+      info "Witty Pi daemon.sh is not running — restarting wittypi service..."
+      run_root systemctl restart wittypi || warn "Failed to restart wittypi service"
+      sleep 4
+    fi
+    if pgrep -f "${WITTYPI_DIR}/daemon.sh" >/dev/null 2>&1; then
+      ok "Witty Pi daemon.sh is running"
+    else
+      err "Witty Pi daemon.sh failed to start! Check: sudo systemctl status wittypi"
+      exit 1
+    fi
   fi
 
   info "Configuring Witty Pi 4 L3V7 low-power registers & 3h schedule..."

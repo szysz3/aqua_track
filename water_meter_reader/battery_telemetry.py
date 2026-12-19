@@ -24,10 +24,13 @@ REG_CONF_MINUTE_ALARM1 = 28   # Startup alarm minute (BCD; 0x00 when cleared, 0x
 REG_CONF_HOUR_ALARM1 = 29     # Startup alarm hour (BCD; 0x00 when cleared, 0x80 = wildcard)
 REG_CONF_DAY_ALARM1 = 30      # Startup alarm day (BCD 0x01-0x31, 0x80 = wildcard; 0x00 = UNSET/disabled)
 REG_LM75B_TEMPERATURE = 50    # Onboard LM75B temperature sensor (0x32)
-REG_RTC_SECONDS = 58          # PCF85063A RTC seconds (BCD, mask 0x7F)
-REG_RTC_MINUTES = 59          # PCF85063A RTC minutes (BCD, mask 0x7F)
-REG_RTC_HOURS = 60            # PCF85063A RTC hours (BCD, mask 0x3F)
+REG_RTC_SECONDS = 58          # PCF85063A seconds (BCD, mask 0x7F; bit 7 0x80 = OS oscillator-stop flag)
+REG_RTC_MINUTES = 59          # PCF85063A minutes (BCD, mask 0x7F)
+REG_RTC_HOURS = 60            # PCF85063A hours (BCD, mask 0x3F)
 REG_RTC_DAYS = 61             # PCF85063A RTC day-of-month (BCD, mask 0x3F)
+REG_RTC_MONTHS = 63           # PCF85063A RTC month (BCD, mask 0x1F)
+REG_RTC_YEARS = 64            # PCF85063A RTC year 00-99 (BCD)
+MIN_VALID_RTC_YEAR = 24       # Treat years before 2024 as unsynced (e.g. 0000-01-01)
 
 
 @dataclass
@@ -38,6 +41,14 @@ class BatteryStatus:
     temperature_c: Optional[float] = None
     source: str = "none"
     firmware_id: Optional[int] = None
+
+
+@dataclass
+class WittyPiRTCStatus:
+    rtc_time: Optional[datetime]
+    oscillator_stopped: bool
+    valid: bool
+    reason: Optional[str] = None
 
 
 def _voltage_to_lipo_percent(voltage_under_load: float, sag_comp_v: float = 0.04) -> float:
@@ -313,6 +324,86 @@ def _check_alarm1_registers(
     return True
 
 
+def _read_rtc_status_from_bus(bus) -> WittyPiRTCStatus:
+    raw_s = bus.read_byte_data(WITTYPI_I2C_ADDR, REG_RTC_SECONDS)
+    raw_m = bus.read_byte_data(WITTYPI_I2C_ADDR, REG_RTC_MINUTES)
+    raw_h = bus.read_byte_data(WITTYPI_I2C_ADDR, REG_RTC_HOURS)
+    raw_d = bus.read_byte_data(WITTYPI_I2C_ADDR, REG_RTC_DAYS)
+    raw_mo = bus.read_byte_data(WITTYPI_I2C_ADDR, REG_RTC_MONTHS)
+    raw_y = bus.read_byte_data(WITTYPI_I2C_ADDR, REG_RTC_YEARS)
+
+    oscillator_stopped = bool(raw_s & 0x80)
+    rtc_s = _bcd_to_int(raw_s & 0x7F)
+    rtc_m = _bcd_to_int(raw_m & 0x7F)
+    rtc_h = _bcd_to_int(raw_h & 0x3F)
+    rtc_d = _bcd_to_int(raw_d & 0x3F)
+    rtc_mo = _bcd_to_int(raw_mo & 0x1F)
+    rtc_y = _bcd_to_int(raw_y)
+
+    rtc_dt: Optional[datetime] = None
+    if (
+        rtc_y is not None
+        and rtc_mo is not None
+        and rtc_d is not None
+        and rtc_h is not None
+        and rtc_m is not None
+        and rtc_s is not None
+    ):
+        try:
+            rtc_dt = datetime(2000 + rtc_y, rtc_mo, rtc_d, rtc_h, rtc_m, rtc_s)
+        except ValueError:
+            rtc_dt = None
+
+    if oscillator_stopped:
+        return WittyPiRTCStatus(
+            rtc_time=rtc_dt,
+            oscillator_stopped=True,
+            valid=False,
+            reason="RTC oscillator-stop (OS) flag is set (backup power lost or RTC never initialized)",
+        )
+    if rtc_dt is None:
+        return WittyPiRTCStatus(
+            rtc_time=None,
+            oscillator_stopped=False,
+            valid=False,
+            reason="RTC date/time registers contain invalid BCD values",
+        )
+    if rtc_y is None or rtc_y < MIN_VALID_RTC_YEAR:
+        return WittyPiRTCStatus(
+            rtc_time=rtc_dt,
+            oscillator_stopped=False,
+            valid=False,
+            reason=f"RTC year {rtc_dt.year} looks unsynced (expected >= {2000 + MIN_VALID_RTC_YEAR})",
+        )
+    return WittyPiRTCStatus(
+        rtc_time=rtc_dt,
+        oscillator_stopped=False,
+        valid=True,
+        reason=None,
+    )
+
+
+def read_wittypi_rtc_status(i2c_bus: int = 1) -> Optional[WittyPiRTCStatus]:
+    """
+    Reads Witty Pi 4 L3V7's PCF85063A RTC registers (58..64) over I2C (`0x08`) and checks
+    both the Oscillator-Stop (`OS`, bit 7 of REG 58) integrity flag and year sanity.
+    Returns `None` if I2C / Witty Pi is unavailable.
+    """
+    try:
+        import smbus2  # type: ignore
+
+        bus = smbus2.SMBus(i2c_bus)
+        try:
+            fw_id = bus.read_byte_data(WITTYPI_I2C_ADDR, REG_FIRMWARE_ID)
+            if fw_id == 0 or fw_id == 0xFF:
+                return None
+            return _read_rtc_status_from_bus(bus)
+        finally:
+            bus.close()
+    except Exception:
+        return None
+
+
 def is_wittypi_startup_alarm_set(
     i2c_bus: int = 1,
     require_future: bool = False,
@@ -324,9 +415,11 @@ def is_wittypi_startup_alarm_set(
     over I2C (`0x08`). Returns:
       - `True` if a valid startup alarm is programmed (DAY is 0x01-0x31 BCD or 0x80 wildcard,
         no register is 0xFF, and at least one field is armed; when `require_future=True`,
-        also verifies fixed dated alarms are strictly in the future and within `max_future_days`)
+        also verifies the RTC itself is valid/synced when `now` is omitted and that fixed
+        dated alarms are strictly in the future and within `max_future_days`)
       - `False` if ALARM1 is cleared (`0x00`), unprogrammed (`0xFF`), all wildcards (`0x80`),
-        or (when `require_future=True`) still holds a past/stale timestamp from a prior wakeup
+        or (when `require_future=True`) the RTC OS flag is set / year looks unsynced or
+        ALARM1 still holds a past/stale timestamp from a prior wakeup
       - `None` if I2C / Witty Pi is unavailable (e.g. bench testing without HAT)
     """
     try:
@@ -349,27 +442,16 @@ def is_wittypi_startup_alarm_set(
                     now_dt = now
                     now_dhms = (now.day, now.hour, now.minute, now.second)
                 else:
-                    # Prefer Witty Pi's own RTC clock (local time) so system clock skew can't mislead us
+                    # Prefer Witty Pi's own RTC clock (local time), rejecting unsynced/OS-flagged RTCs
                     try:
-                        rtc_s = _bcd_to_int(bus.read_byte_data(WITTYPI_I2C_ADDR, REG_RTC_SECONDS) & 0x7F)
-                        rtc_m = _bcd_to_int(bus.read_byte_data(WITTYPI_I2C_ADDR, REG_RTC_MINUTES) & 0x7F)
-                        rtc_h = _bcd_to_int(bus.read_byte_data(WITTYPI_I2C_ADDR, REG_RTC_HOURS) & 0x3F)
-                        rtc_d = _bcd_to_int(bus.read_byte_data(WITTYPI_I2C_ADDR, REG_RTC_DAYS) & 0x3F)
-                        if (
-                            rtc_d is not None and 1 <= rtc_d <= 31
-                            and rtc_h is not None and 0 <= rtc_h <= 23
-                            and rtc_m is not None and 0 <= rtc_m <= 59
-                            and rtc_s is not None and 0 <= rtc_s <= 59
-                        ):
-                            now_dhms = (rtc_d, rtc_h, rtc_m, rtc_s)
-                            sys_now = datetime.now()
-                            # Anchor RTC day/time to the closest calendar month when matching sys_now
-                            if rtc_d <= calendar.monthrange(sys_now.year, sys_now.month)[1]:
-                                now_dt = datetime(
-                                    sys_now.year, sys_now.month, rtc_d, rtc_h, rtc_m, rtc_s
-                                )
+                        rtc_status = _read_rtc_status_from_bus(bus)
                     except Exception:
-                        pass
+                        rtc_status = None
+                    if rtc_status is not None:
+                        if not rtc_status.valid or rtc_status.rtc_time is None:
+                            return False
+                        now_dt = rtc_status.rtc_time
+                        now_dhms = (now_dt.day, now_dt.hour, now_dt.minute, now_dt.second)
 
             return _check_alarm1_registers(
                 s_reg,

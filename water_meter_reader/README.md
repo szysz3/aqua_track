@@ -190,7 +190,7 @@ When `aquatrack-oneshot.service` is enabled on a production Pi, **`capture_and_p
 4. Reinsert the microSD card into the Pi Zero 2 W.
 5. **Power on via Witty Pi 4 L3V7** *(do not plug USB power directly into the Pi Zero 2 W while Witty Pi is attached)*:
    - Because `REG 22 = 0` disables USB-C auto-boot, plugging USB-C into Witty Pi only charges the battery. Give the **Witty Pi push button a short tap** to wake the Pi.
-   - If the Witty Pi button does not wake the Pi (MCU latched or weak USB-C supply), unplug **both USB-C and the LiPo JST-PH 2.0 connector** for ~30 s, reconnect (LiPo and/or a 5V/2A+ USB-C PSU into Witty Pi), and tap the button again.
+   - If the Witty Pi button does not wake the Pi (MCU latched or weak USB-C supply), unplug **both USB-C and the LiPo JST-PH 2.0 connector** for ~30 s, reconnect (LiPo and/or a 5V/2A+ USB-C PSU into Witty Pi), and tap the button again. *(Witty Pi 4 L3V7 has no coin cell, so disconnecting both clears the RTC until `daemon.sh` / `syncTime.sh` re-syncs it on boot.)*
 6. SSH into the Pi normally — `/boot/firmware/aquatrack_maintenance` persists across reboots, so both `capture_and_push.py` and systemd `ExecStopPost` stay idle until you remove it.
 
 > **Why `/tmp/aquatrack_maintenance` is secondary:** It is only safe for bench runs where `aquatrack-oneshot.service` is not running yet (or inside a boot already held open by `/boot/firmware/aquatrack_maintenance`, which is how `setup_rpi.sh` uses it). It is wiped on reboot and is **not** guaranteed to stop an already-started `capture_and_push.py` run.
@@ -215,7 +215,8 @@ When `aquatrack-oneshot.service` is enabled on a production Pi, **`capture_and_p
 | `NeoPixel unavailable (rpi_ws281x: ...)` | Not running as root, missing `rpi-ws281x`, or onboard audio claiming PWM0 | Run with `sudo`, confirm `dtparam=audio=off` in `/boot/firmware/config.txt` + reboot, test with `sudo aqua_env/bin/python led.py --test`. |
 | `Witty Pi I2C: source=none` | I2C disabled or HAT not seated | Run `sudo i2cdetect -y 1` (should show `0x08`). Re-run `sudo raspi-config nonint do_i2c 0`. |
 | Pi shuts down but Witty Pi keeps 5V rail on | `enable_uart=1` missing or serial console holding `TXD` | Re-run `./scripts/optimize_battery_pi.sh` and reboot; verify `enable_uart=1` and `dtoverlay=disable-bt` are in `/boot/firmware/config.txt`. |
-| Pi does not wake up after 3 hours | `ALARM1` was not armed before shutdown | Run `sudo ./scripts/setup_wittypi.sh`, then verify `ALARM1_armed=True` via `--self-test`. |
+| Pi does not wake up after 3 hours | `ALARM1` was not armed before shutdown, or Witty Pi `daemon.sh` failed at boot | Run `sudo ./scripts/setup_wittypi.sh`, check `sudo systemctl status wittypi` (ensure `/etc/init.d/wittypi` points to `~/wittypi/daemon.sh`, not `/tmp/wittypi`), and verify `RTC` (`OS_flag=False`, valid year) + `ALARM1_armed=True` via `--self-test`. *(Note: after a mid-cycle manual boot, `runScript.sh` skips the rest of the current `OFF` window and wakes at the following cycle boundary.)* |
+| `Witty Pi RTC: ... (OS_flag=True, valid=False)` | Backup power lost (LiPo + USB-C both removed) or `syncTime.sh` never ran on boot | Ensure `wittypi` daemon is running (`sudo systemctl status wittypi`), run `sudo ~/wittypi/syncTime.sh` (with NTP synced), then re-run `sudo ./scripts/setup_wittypi.sh`. |
 | Backend unreachable on boot | Slow Wi-Fi association or wrong IP/port | Confirm static IP & `AQUATRACK_PORT` on Docker host; inspect logs with `sudo journalctl -u aquatrack-oneshot.service -b -1`. |
 
 ---
