@@ -13,14 +13,15 @@ See also the root [README.md](../README.md).
   - Crops a centered 1:1 square dial frame (`center_crop_margin`, default `0.04`), applies inner-disk neutral white balance (eliminates magenta/purple casts from narrow-band WS2812B LEDs), resizes proportionally to `1024×1024` (`target_max_dim = 1024`), applies valid-disk autocontrast (`0.5%` low / `0.2%` high), selective red-pointer chroma isolation, and UnsharpMask (`radius=1.4, percent=135, threshold=2`) saved as JPEG Q92.
 - **Hybrid CV + Vision LLM OCR (`app/pointer_cv.py` + `app/vision_ocr.py`)**:
   - **Deterministic Red-Pointer CV (`pointer_cv.py`)**: Locates the three Sensus 820 red analog pointers (`x0,1`, `x0,01`, `x0,001`) using translation- and tilt-invariant triangle matching, computes Chamfer-distance pivot centers, measures sharp tip angles to ~1–4° accuracy, and validates 10:1 mechanical Vernier gear lock.
-  - **Bottom-Up Vision LLM (`vision_ocr.py`)**: Normalizes Azure AI Foundry project URLs (`https://<resource>.services.ai.azure.com/api/projects/<project>` → `.../openai/v1/chat/completions`), authenticates with `api-key` on `*.azure.com` (or `Authorization: Bearer` elsewhere), and uses `max_completion_tokens`, `reasoning_effort`, `response_format: {"type": "json_object"}`, and `image_url.detail: "high"` for `gpt-6.1-terra` / GPT-5 / o-series models (while retaining `temperature: 0.0` + `max_tokens` for legacy models like `qwen-vl-max` / `gpt-4o`).
+  - **Bottom-Up Vision LLM (`vision_ocr.py`)**: Normalizes Azure AI Foundry project URLs (`https://<resource>.services.ai.azure.com/api/projects/<project>` → `.../openai/v1/chat/completions`), authenticates with `api-key` on `*.azure.com` (or `Authorization: Bearer` elsewhere), logs `data["usage"]` token counts (`prompt`, `completion`, `reasoning`, `total`) at `INFO`, retries transient HTTP/network failures within `LLM_TOTAL_BUDGET_SECONDS`, and uses `max_completion_tokens`, `reasoning_effort` (with HTTP 400 fallback), `response_format: {"type": "json_object"}`, and `image_url.detail: "high"` for `gpt-6.1-terra` / GPT-5/6 / o-series models (while retaining `temperature: 0.0` + `max_tokens` for legacy models like `qwen-vl-max` / `gpt-4o`).
   - **10:1 Vernier Unwrapping & CV/LLM Fusion**: `reconcile_subdial_phases()` snaps minor tick-boundary errors and flags mechanical gear conflicts; `fuse_ocr_with_cv()` refines `x0,001` on tight 3-dial lock, triggers Pass-2 LLM re-verification with explicit CV geometry hints on major-dial disagreement, and allows tightly locked plausible CV geometry to override Pass-2.
 - **Plausibility Guard, Idempotency & Quarantined Photo Archive (`app/main.py`)**:
-  - Deduplicates retried Pi uploads via `X-Capture-Id` (in-memory LRU + per-capture async lock).
-  - Validates readings against physical plumbing limits (`validate_reading_plausibility()`); flags implausible jumps, gear conflicts, CV disagreements, or low-confidence reads for 1-shot Pass-2 verification; quarantines failures (`accepted = 0`), archives raw + processed JPEGs under `data/images/quarantined/` (auto-pruned to `AQUATRACK_QUARANTINE_KEEP`), and still persists battery & garage pipe temperature telemetry.
+  - Deduplicates retried Pi uploads via `X-Capture-Id` (`[A-Za-z0-9._:-]{1,128}`) backed by SQLite (`readings.capture_id` partial unique index, surviving container restarts), an in-memory 32-entry LRU cache, and a reference-counted per-capture async lock.
+  - Validates form telemetry ranges (`battery_voltage` `0–20`, `battery_percent` `0–100`, `temperature_c` `-50..100`, `power_mode` ∈ `{unknown, battery, usb_5v}`) and enforces a `25 MP` decoded-image pixel guard (`MAX_DECODED_IMAGE_PIXELS`).
+  - Validates readings against physical plumbing limits (`validate_reading_plausibility()`); flags backward jumps > 25 L, implausible spikes, gear conflicts, CV disagreements, or low-confidence reads for 1-shot Pass-2 verification (skipped if `< 10s` remain in budget; Pass-2 failures preserve Pass 1 with `pass2_error`); quarantines failures (`accepted = 0`), archives raw + processed JPEGs under `data/images/quarantined/` (auto-pruned to `AQUATRACK_QUARANTINE_KEEP`), and still persists battery & garage pipe temperature telemetry.
 - **SQLite WAL Mode + Online Backups (`app/database.py`, `scripts/backup_db.py`)**:
-  - SQLite `WAL` journal mode with `busy_timeout = 5000 ms`, automatic schema migrations (including `pointer_0001` and `cv_verification`), and an online `sqlite3.Connection.backup()` script that safely drops to the DB owner UID when invoked via `docker compose exec`.
-- **Production Container Hardening**: Non-root `aquatrack` user, optional `AQUATRACK_API_KEY` write auth (`X-API-Key` or `Authorization: Bearer`), built-in Docker `HEALTHCHECK` against `/health`, `json-file` log rotation (`10m × 3`), atomic JPEG writes, chunked 15 MB upload guard, configurable host port (`AQUATRACK_PORT`), and `/setup` live auto-refreshing focus & calibration UI.
+  - SQLite `WAL` journal mode with `busy_timeout = 5000 ms`, automatic schema migrations (including `pointer_0001`, `cv_verification`, `capture_id`), atomic baseline updates (`BEGIN IMMEDIATE`), historical API-key error scrubbing, and an online `sqlite3.Connection.backup()` script that safely drops to the DB owner UID when invoked via `docker compose exec`.
+- **Production Container Hardening**: Non-root `aquatrack` user (`scripts/docker-entrypoint.sh` fixes `/app/data` ownership and drops privileges via `setpriv`), security-headers middleware (CSP on `/setup`, `nosniff`, `DENY`, `no-referrer`), optional `AQUATRACK_API_KEY` write auth (`X-API-Key` or `Authorization: Bearer`), built-in Docker `HEALTHCHECK` against `/health`, `json-file` log rotation (`10m × 3`), atomic JPEG writes, chunked 15 MB upload guard, configurable host port (`AQUATRACK_PORT`), and `/setup` live auto-refreshing focus & calibration UI.
 
 ---
 
@@ -129,13 +130,13 @@ Automate daily backups via `cron` on the Docker host:
 cd backend
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements-dev.txt
+pip install -r requirements-dev.txt PyYAML
 
-# Run backend + Raspberry Pi edge unit tests
-python -m pytest tests/ ../water_meter_reader/tests/ -v
+# Run backend + Raspberry Pi edge unit tests from repo root (via pyproject.toml)
+cd .. && backend/.venv/bin/python -m pytest
 
 # Run locally (automatically reads backend/.env)
-uvicorn app.main:app --host 0.0.0.0 --port 8080
+cd backend && uvicorn app.main:app --host 0.0.0.0 --port 8080
 ```
 
 ---
@@ -148,7 +149,7 @@ When `AQUATRACK_API_KEY` is configured, write endpoints (`POST`) require `X-API-
 | :--- | :---: | :---: | :--- |
 | `/health` | `GET` | No | Container healthcheck & safe Vision LLM metadata (`llm_model`, `llm_endpoint_host`, `has_api_key`, `auth_enabled`, `quarantined_count`) |
 | `/api/ha/status` | `GET` | No | Flat JSON telemetry polled by Home Assistant's `rest` integration (`reading_m3`, `reading_liters`, `digital_m3`, `pointer_01/001/0001`, `delta_last_*`, `delta_24h_*`, `flow_rate_lph`, `battery_*`, `power_mode`, `temperature_c`, `confidence`, `last_ocr_status`, `leak_detected`, `alert_threshold_exceeded`, `freeze_warning`, `sensor_stale`, `last_updated`, `last_seen`) |
-| `/api/meter/ingest` | `POST` | Optional | Multipart endpoint called by Pi Zero 2 W (`image` ≤ 15 MB, `battery_voltage`, `battery_percent`, `power_mode`, `temperature_c`, `skip_ocr`). Supports `X-Capture-Id` idempotency header. Returns `status`, `reading`, `telemetry`, and `edge_config` |
+| `/api/meter/ingest` | `POST` | Optional | Multipart endpoint called by Pi Zero 2 W (`image` ≤ 15 MB, `battery_voltage` `0–20`, `battery_percent` `0–100`, `power_mode` ∈ `{unknown, battery, usb_5v}`, `temperature_c` `-50..100`, `skip_ocr`). Supports SQLite-persisted `X-Capture-Id` idempotency header. Returns `status`, `reading`, `telemetry`, and `edge_config` |
 | `/api/meter/calibration` | `GET` / `POST` | Optional (`POST`) | Read or update `baseline_m3` (+ `force_baseline`), `rotate_deg` (`0–359`), `center_crop_margin` (`0.0–0.35`), `target_max_dim` (`256–2048`), `daily_threshold_m3`, `continuous_leak_lph`, `max_flow_m3h`, `active_led_indices`, `led_brightness`, `led_color_rgb`, `exposure_ev` (`-2.5..2.0`), and `wake_interval_minutes` (`5–1440`) |
 | `/api/meter/history` | `GET` | No | Recent readings (`?limit=48`, max `500`), including `accepted`, `rejection_reason`, `raw_llm_response`, `cv_verification`, and hardware telemetry |
 | `/api/meter/latest-photo` | `GET` | No | Latest raw `2028×1520` photo captured by the HQ Camera (`Cache-Control: no-store`) |

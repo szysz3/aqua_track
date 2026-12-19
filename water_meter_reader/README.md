@@ -15,7 +15,7 @@ See also the root [README.md](../README.md) and wiring diagram in [hardware/WIRI
      1. Run as **`root`** (`sudo` / systemd `User=root`) for `/dev/mem` PWM/DMA access.
      2. Disable onboard audio (**`dtparam=audio=off`** in `/boot/firmware/config.txt`, applied automatically by [scripts/optimize_battery_pi.sh](scripts/optimize_battery_pi.sh)) so `snd_bcm2835` never conflicts with PWM0 on GPIO 18.
 3. **Dark-Garage Adaptive Capture & White Balance**: On RTC wake, [capture_and_push.py](capture_and_push.py) lights an **asymmetric 6-LED warm-white subset** (`[1, 2, 3, 12, 13, 14]` at `22%`) *before* starting the HQ Camera ISP, locks centre-weighted AE (`EV = -0.4`) and `awb_mode = "indoor"` (or optional fixed `colour_gains` in `edge_config.json`) over `0.65 s` to stabilize IMX477 color under narrow-band warm WS2812B LEDs, checks central dial luminance in memory, and automatically takes 1 corrective bracketed shot if clipped or underexposed.
-4. **Full I2C Telemetry, Remote Config Sync & Dynamic Path Discovery**: [battery_telemetry.py](battery_telemetry.py) reads Witty Pi 4 L3V7 (`0x08`, `fw 0x37`) input voltage, load-compensated 1S LiPo `%`, power mode (`battery` vs `usb_5v`), and onboard `LM75B` garage pipe temperature (`°C`). Uploads carry an `X-Capture-Id` idempotency header and sync remote `edge_config` (LEDs, EV, `wake_interval_minutes` → `schedule.wpi`) automatically. Both `capture_and_push.py` and `setup_wittypi.sh` auto-detect `/home/<user>/wittypi` regardless of Pi username.
+4. **Full I2C Telemetry, Remote Config Sync & Dynamic Path Discovery**: [battery_telemetry.py](battery_telemetry.py) reads Witty Pi 4 L3V7 (`0x08`, `fw 0x37`) input voltage, load-compensated 1S LiPo `%`, power mode (`battery` vs `usb_5v`), and onboard `LM75B` garage pipe temperature (`°C`), validating `ALARM1` against Witty Pi's RTC clock (including month rollovers and stale previous-day rejection). Uploads reuse one `X-Capture-Id` idempotency header across retries (no retry on `4xx`) and atomically sync remote `edge_config` (`active_led_indices`, `led_brightness`, `led_color_rgb`, `exposure_ev`, and `wake_interval_minutes` → `schedule.wpi` ground truth while preserving custom schedules). Both `capture_and_push.py` and `setup_wittypi.sh` auto-detect `/home/<user>/wittypi` regardless of Pi username.
 5. **Triple-Layer Anti-Drain Shutdown Protection**:
    - Normal completion waits for Witty Pi boot scripts (`syncTime.sh`, `beforeScript.sh`, `runScript.sh`) to finish AND verifies a **future** `ALARM1` is armed over I2C (self-healing via `runScript.sh` if unset or stale), then runs `sudo shutdown -h now` (`GPIO 14 / TXD` goes LOW → Witty Pi cuts 5V).
    - Python `SIGALRM` hard `85 s` watchdog raises a `BaseException`-derived `WatchdogTimeoutError` (never swallowed by `except Exception`/`OSError`) so LEDs turn off and `safe_shutdown()` runs safely outside signal context if camera or network hangs.
@@ -39,15 +39,18 @@ See also the root [README.md](../README.md) and wiring diagram in [hardware/WIRI
 
 # Optional flags:
 #   --backend-url http://<DOCKER_HOST_IP>:8080  Use when Docker backend is not on this machine
+#   --api-key <token>  Override AQUATRACK_API_KEY (transferred via 0600 temp file, never CLI argv)
 #   --preview          Launch live M12 lens focus preview after self-test passes
 #   --test-ocr         Also run 1 live capture + Hybrid CV/LLM OCR push (--no-shutdown)
 #   --enable-service   Install & enable aquatrack-oneshot.service (keeps maintenance mode on)
 #   --sync-only        Only sync water_meter_reader/ code to the Pi and exit
 #   --allow-no-wittypi Bench test without Witty Pi 4 L3V7 HAT attached
+#   --remote-dir <p>   Target repo directory on the Pi (default: ~/aqua_track)
+#   --ssh-port <port>  Custom SSH port | --ssh-key <path> SSH private key | --no-reboot-wait
 ```
 
 ### Option B: One Command Directly on the Raspberry Pi
-Run [scripts/setup_rpi.sh](scripts/setup_rpi.sh) on the Pi (idempotent — if boot overlays require a reboot, re-run `./scripts/setup_rpi.sh` after rebooting with no extra flags):
+Run [scripts/setup_rpi.sh](scripts/setup_rpi.sh) on the Pi (idempotent — if boot overlays require a reboot, re-run `./scripts/setup_rpi.sh` after rebooting with no extra flags; pass `--skip-wittypi-install` if you prefer installing UUGear's Witty Pi 4 software manually after inspecting it):
 
 ```bash
 cd ~/aqua_track/water_meter_reader
@@ -106,7 +109,7 @@ sudo ./scripts/setup_wittypi.sh
 | Flag | Description |
 | :--- | :--- |
 | `--backend-url <url>` | Override Docker backend `/api/meter/ingest` URL (also saved to `edge_config.json` unless `--self-test`) |
-| `--api-key <token>` | Optional `AQUATRACK_API_KEY` header secret |
+| `--api-key <token>` | Optional `AQUATRACK_API_KEY` header secret (explicit CLI value is saved to `edge_config.json` with `0600`; env-supplied keys from `/etc/aquatrack/env` are never written to `edge_config.json`) |
 | `--self-test` | Non-destructive check of Witty Pi I2C (`fw=0x37`, voltage, temp, `ALARM1`), NeoPixel ring, camera driver, and backend `/health` |
 | `--allow-no-wittypi` | Allow `--self-test` to pass without Witty Pi HAT attached (bench testing) |
 | `--preview-loop` | Continuously stream `skip_ocr=true` frames every 3 s to `/setup` for M12 lens focusing |

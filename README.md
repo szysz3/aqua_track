@@ -58,6 +58,7 @@ Home Assistant (Liquid Glass Package + Custom Card + Dedicated Water Tab)
 | **3D Enclosure (V2.3)** | [hardware/README.md](hardware/README.md) | OpenSCAD V2.3 edge-on 3-tier mount, support-free print plates (`stl_output/`), fasteners, assembly & garage charging workflow |
 | **Wiring & Soldering** | [hardware/WIRING.md](hardware/WIRING.md) | 40-pin GPIO map, solderless DuPont hookup onto `12 mm` extender, JST-PH 2.0 LiPo polarity check, CSI ribbon orientation, smoke-test |
 | **Home Assistant** | [home_assistant/README.md](home_assistant/README.md) | Liquid Glass package ([configuration.yaml](home_assistant/configuration.yaml)), custom animated & OCR photo cards, Water tab & Energy Dashboard |
+| **Contributing, Security & CI** | [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [.github/workflows/ci.yml](.github/workflows/ci.yml) | Dev setup, validation checks, LAN trust model, vulnerability reporting, automated pytest / shell / JS / YAML / Docker CI |
 
 ---
 
@@ -161,7 +162,7 @@ Base URL: `http://<DOCKER_HOST_IP>:8080` *(or custom `AQUATRACK_PORT`)*.
 | `/health` | `GET` | No | Healthcheck, active `llm_model`, `llm_endpoint_host`, `has_api_key`, `auth_enabled`, `quarantined_count` |
 | `/setup` | `GET` | No | Browser UI for live M12 focus preview (3s refresh), telemetry, calibration, and manual baseline entry |
 | `/api/ha/status` | `GET` | No | Flat JSON polled by Home Assistant (`reading_m3`, `reading_liters`, `digital_m3`, `pointer_01/001/0001`, `delta_last_*`, `delta_24h_*`, `flow_rate_lph`, `battery_*`, `power_mode`, `temperature_c`, `confidence`, `last_ocr_status`, `leak_detected`, `alert_threshold_exceeded`, `freeze_warning`, `sensor_stale`, `last_updated`, `last_seen`) |
-| `/api/meter/ingest` | `POST` | Optional | Multipart photo + telemetry upload from Pi (`image` file ≤ 15 MB, plus optional form fields `battery_voltage`, `battery_percent`, `power_mode`, `temperature_c`, `skip_ocr`). Supports `X-Capture-Id` header for idempotent retry deduplication. Returns `status` (`ok`, `quarantined`, `ocr_failed_telemetry_saved`, `stored_preview_only`), `reading`, `telemetry`, and `edge_config` (synced back to Pi) |
+| `/api/meter/ingest` | `POST` | Optional | Multipart photo + telemetry upload from Pi (`image` file ≤ 15 MB, plus optional form fields `battery_voltage` `0–20`, `battery_percent` `0–100`, `power_mode` ∈ `{unknown, battery, usb_5v}`, `temperature_c` `-50..100`, `skip_ocr`). Supports `X-Capture-Id` (`[A-Za-z0-9._:-]{1,128}`) persisted in SQLite for restart-safe idempotent retry deduplication. Returns `status` (`ok`, `quarantined`, `ocr_failed_telemetry_saved`, `stored_preview_only`), `reading`, `telemetry`, and `edge_config` (synced back to Pi) |
 | `/api/meter/calibration` | `GET` | No | Current calibration JSON (`rotate_deg`, `center_crop_margin`, `target_max_dim`, `baseline_m3`, `daily_threshold_m3`, `continuous_leak_lph`, `max_flow_m3h`, `active_led_indices`, `led_brightness`, `led_color_rgb`, `exposure_ev`, `wake_interval_minutes`) |
 | `/api/meter/calibration` | `POST` | Optional | Partial JSON update of any calibration fields above; setting `baseline_m3` inserts a `manual` accepted reading (blocks `0.0` or lowering below current reading unless `force_baseline: true`). Immediately regenerates `latest_processed.jpg` |
 | `/api/meter/history?limit=48` | `GET` | No | Recent reading rows (`limit` `1–500`), including quarantined entries, `rejection_reason`, `raw_llm_response`, and `cv_verification` JSON |
@@ -203,14 +204,21 @@ AquaTrack is built for a **trusted private home LAN** — **do not expose port `
 ## Development, Testing & Backups
 
 ```bash
-# Run full unit test suite (backend + edge client)
+# Install dev/test dependencies
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
-python -m pytest tests/ ../water_meter_reader/tests/ -v
+pip install -r requirements-dev.txt PyYAML
+
+# Run full unit test suite from repo root (configured via pyproject.toml)
+cd ..
+backend/.venv/bin/python -m pytest
+
+# Quick syntax checks matching .github/workflows/ci.yml
+bash -n backend/scripts/setup.sh backend/scripts/docker-entrypoint.sh water_meter_reader/scripts/*.sh hardware/3d_models/export_plates.sh
+node --check home_assistant/www/aquatrack-water-card.js
 
 # Run backend locally without Docker (auto-loads backend/.env)
-uvicorn app.main:app --host 0.0.0.0 --port 8080
+cd backend && uvicorn app.main:app --host 0.0.0.0 --port 8080
 
 # Safe online SQLite backup while Docker container is running (retains 30 copies in backend/data/backups/)
 docker compose exec aquatrack-backend python scripts/backup_db.py

@@ -25,9 +25,12 @@ node --check home_assistant/www/aquatrack-water-card.js
 docker build -t aquatrack-backend:dev backend
 ```
 
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) also validates all `home_assistant/**/*.yaml` files with a safe loader registering `!secret`, `!include`, and `!include_dir_named`, and runs `shellcheck -S error` when available.
+
 ## Repository Conventions
 
 - **Never commit secrets or live state**: Keep `backend/.env`, `home_assistant/secrets.yaml`, `*.db*`, captured JPEGs, and `edge_config.json` out of git.
+- **Keep docs synchronized**: Update the relevant `README.md` whenever changing env vars, API contracts, safety guards, or hardware dimensions.
 - **Preserve core invariants**:
   - Never emit `0.0` for uninitialized `reading_m3` (would spike Home Assistant `total_increasing`).
   - Keep `capture_and_push.py` maintenance flags and future-`ALARM1` verification intact so autonomous Pis cannot strand offline or drain the LiPo.
