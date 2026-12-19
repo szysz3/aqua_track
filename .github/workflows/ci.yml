@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests-and-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+
+      - name: Install Python test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements-dev.txt PyYAML
+
+      - name: Run unit tests (backend + edge client)
+        run: pytest
+
+      - name: Check shell script syntax
+        run: |
+          bash -n backend/scripts/setup.sh
+          bash -n backend/scripts/docker-entrypoint.sh
+          bash -n water_meter_reader/scripts/*.sh
+          bash -n hardware/3d_models/export_plates.sh
+
+      - name: Run shellcheck (non-blocking warnings)
+        run: |
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck -S error backend/scripts/setup.sh backend/scripts/docker-entrypoint.sh water_meter_reader/scripts/*.sh hardware/3d_models/export_plates.sh
+          fi
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Check Home Assistant JS card syntax
+        run: node --check home_assistant/www/aquatrack-water-card.js
+
+      - name: Validate Home Assistant YAML syntax
+        run: |
+          python - <<'PY'
+          import pathlib
+          import yaml
+
+          class HALoader(yaml.SafeLoader):
+              pass
+
+          for tag in ("!secret", "!include", "!include_dir_named"):
+              HALoader.add_constructor(tag, lambda loader, node, t=tag: f"{t}:{node.value}")
+
+          for path in sorted(pathlib.Path("home_assistant").rglob("*.yaml")):
+              yaml.load(path.read_text(encoding="utf-8"), Loader=HALoader)
+              print(f"OK: {path}")
+          PY
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build backend Docker image
+        run: docker build -t aquatrack-backend:ci backend

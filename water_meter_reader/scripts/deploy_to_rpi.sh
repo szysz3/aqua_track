@@ -327,6 +327,8 @@ COPYFILE_DISABLE=1 tar \
   --exclude='edge_config.json' \
   --exclude='.setup_created_boot_maint' \
   --exclude='*.pyc' \
+  --exclude='*.jpg' \
+  --exclude='*.jpeg' \
   --exclude='.DS_Store' \
   -C "${EDGE_DIR}" -czf - . \
   | run_ssh "tar -xzf - -C $(shell_quote "${REMOTE_EDGE_DIR}") && chmod +x $(shell_quote "${REMOTE_EDGE_DIR}")/led.py $(shell_quote "${REMOTE_EDGE_DIR}")/capture_and_push.py $(shell_quote "${REMOTE_EDGE_DIR}")/scripts/*.sh"

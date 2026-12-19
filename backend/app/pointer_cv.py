@@ -35,6 +35,11 @@ def _circ_dist_10(a: float, b: float) -> float:
     return min(diff, 10.0 - diff)
 
 
+def _signed_angle_diff_deg(angle_deg: float, ref_deg: float) -> float:
+    """Returns shortest signed angular delta in [-180.0, 180.0)."""
+    return ((angle_deg - ref_deg + 180.0) % 360.0) - 180.0
+
+
 @dataclass
 class DialMeasurement:
     pos: float
@@ -147,7 +152,8 @@ def _match_sensus820_triangle(
             if not (0.12 <= d12 <= 0.36):
                 continue
             a12 = math.degrees(math.atan2(dy12, dx12))
-            if abs(a12 - NOMINAL_ANGLE_12_DEG) > 20.0:
+            d_a12 = _signed_angle_diff_deg(a12, NOMINAL_ANGLE_12_DEG)
+            if abs(d_a12) > 20.0:
                 continue
 
             for k, b3 in enumerate(blobs):
@@ -162,17 +168,19 @@ def _match_sensus820_triangle(
                 if not (0.78 <= ratio <= 1.28):
                     continue
                 a23 = math.degrees(math.atan2(dy23, dx23))
-                if abs(a23 - NOMINAL_ANGLE_23_DEG) > 20.0:
+                d_a23 = _signed_angle_diff_deg(a23, NOMINAL_ANGLE_23_DEG)
+                if abs(d_a23) > 20.0:
                     continue
-                diff_ang = abs((a23 - a12) - NOMINAL_DIFF_DEG)
+                leg_diff = _signed_angle_diff_deg(a23, a12)
+                diff_ang = abs(_signed_angle_diff_deg(leg_diff, NOMINAL_DIFF_DEG))
                 if diff_ang > 16.0:
                     continue
 
                 score = (
                     abs(ratio - 1.02) * 30.0
                     + diff_ang
-                    + abs(a12 - NOMINAL_ANGLE_12_DEG) * 0.5
-                    + abs(a23 - NOMINAL_ANGLE_23_DEG) * 0.5
+                    + abs(d_a12) * 0.5
+                    + abs(d_a23) * 0.5
                 )
                 if score < best_score:
                     best_score = score
@@ -419,7 +427,14 @@ def detect_sensus820_pointers(image_bytes: bytes) -> Optional[CVPointerResult]:
     )
     tilt_deg = max(
         -15.0,
-        min(15.0, ((a12 - NOMINAL_ANGLE_12_DEG) + (a23 - NOMINAL_ANGLE_23_DEG)) / 2.0),
+        min(
+            15.0,
+            (
+                _signed_angle_diff_deg(a12, NOMINAL_ANGLE_12_DEG)
+                + _signed_angle_diff_deg(a23, NOMINAL_ANGLE_23_DEG)
+            )
+            / 2.0,
+        ),
     )
 
     def _apply_tilt(m: DialMeasurement) -> DialMeasurement:

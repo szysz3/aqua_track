@@ -9,14 +9,15 @@ import tempfile
 import time
 import urllib.parse
 from datetime import datetime, timezone
+import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field, field_validator
 
 from .config import Settings, load_dotenv
-from .database import Database, decompose_reading_m3, redact_sensitive_text
+from .database import BaselineValidationError, Database, decompose_reading_m3, redact_sensitive_text
 from .image_processing import preprocess_meter_image
 from .pointer_cv import detect_sensus820_pointers
 from .setup_ui import SETUP_HTML
@@ -30,10 +31,38 @@ logger = logging.getLogger("aquatrack.backend")
 
 APP_VERSION = "2.3.0"
 SAFE_QUARANTINE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+\.jpg$")
+SAFE_CAPTURE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+ALLOWED_POWER_MODES = {"unknown", "battery", "usb_5v"}
 UPLOAD_CHUNK_BYTES = 64 * 1024
 MAX_REJECTION_REASON_CHARS = 200
 MAX_RAW_ERROR_CHARS = 500
 RECENT_CAPTURE_CACHE_MAX = 32
+MIN_RETRY_BUDGET_SECONDS = 10.0
+
+
+def _sanitize_capture_id(raw: Optional[str]) -> str:
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return ""
+    if not SAFE_CAPTURE_ID_RE.match(cleaned):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid X-Capture-Id header (allowed: 1-128 chars of [A-Za-z0-9._:-])",
+        )
+    return cleaned
+
+
+def _validate_finite_range(
+    value: Optional[float], name: str, lo: float, hi: float
+) -> Optional[float]:
+    if value is None:
+        return None
+    if not math.isfinite(value) or value < lo or value > hi:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{name} must be a finite number in [{lo}, {hi}]",
+        )
+    return value
 
 
 def _truncate_text(text: str, max_chars: int) -> str:
@@ -177,7 +206,21 @@ def create_app(
     app.state.db = db
     app.state.vision = vision
     app.state.recent_captures: OrderedDict[str, Dict[str, Any]] = OrderedDict()
-    app.state.inflight_captures: Dict[str, asyncio.Lock] = {}
+    app.state.inflight_captures: Dict[str, Dict[str, Any]] = {}
+
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        if request.url.path == "/setup":
+            response.headers.setdefault(
+                "Content-Security-Policy",
+                "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+                "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
+            )
+        return response
 
     latest_raw_path = cfg.images_dir / "latest_raw.jpg"
     latest_processed_path = cfg.images_dir / "latest_processed.jpg"
@@ -237,27 +280,6 @@ def create_app(
 
     @app.post("/api/meter/calibration", dependencies=[Depends(require_api_key)])
     def update_calibration(req: CalibrationUpdateRequest) -> Dict[str, Any]:
-        if req.baseline_m3 is not None:
-            val = round(req.baseline_m3, 3)
-            if val <= 0.0 and not req.force_baseline:
-                raise HTTPException(
-                    status_code=400,
-                    detail="Refusing 0.0 m³ baseline (would risk resetting Home Assistant total_increasing); set force_baseline=true to confirm.",
-                )
-            prev_accepted = db.get_latest_reading()
-            if (
-                prev_accepted is not None
-                and val < float(prev_accepted["reading_m3"])
-                and not req.force_baseline
-            ):
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        f"Refusing to lower baseline ({val:.3f} m³ < current {float(prev_accepted['reading_m3']):.3f} m³); "
-                        "set force_baseline=true to confirm."
-                    ),
-                )
-
         updates: Dict[str, Any] = {}
         if req.rotate_deg is not None:
             updates["rotate_deg"] = int(req.rotate_deg) % 360
@@ -281,24 +303,15 @@ def create_app(
             updates["exposure_ev"] = req.exposure_ev
         if req.wake_interval_minutes is not None:
             updates["wake_interval_minutes"] = req.wake_interval_minutes
-        if req.baseline_m3 is not None:
-            updates["baseline_m3"] = round(req.baseline_m3, 3)
 
-        updated_calib = db.update_calibration(updates)
-
-        if req.baseline_m3 is not None:
-            val = round(req.baseline_m3, 3)
-            dig, p01, p001, p0001 = decompose_reading_m3(val)
-            db.insert_reading(
-                reading_m3=val,
-                digital_m3=dig,
-                pointer_01=p01,
-                pointer_001=p001,
-                pointer_0001=p0001,
-                confidence="manual",
-                source="manual",
-                accepted=True,
+        try:
+            updated_calib, _ = db.update_calibration_and_baseline(
+                updates,
+                baseline_m3=req.baseline_m3,
+                force_baseline=req.force_baseline,
             )
+        except BaselineValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         if latest_raw_path.exists():
             try:
@@ -332,20 +345,66 @@ def create_app(
         any remaining outliers so Home Assistant's `total_increasing` Water Dashboard
         can never be corrupted while still updating battery & garage pipe temperature.
         """
-        capture_id = (x_capture_id or "").strip() if not skip_ocr else ""
-        if capture_id and capture_id in app.state.recent_captures:
-            logger.info("Returning cached idempotent response for X-Capture-Id=%s", capture_id)
-            return app.state.recent_captures[capture_id]
+        capture_id = _sanitize_capture_id(x_capture_id) if not skip_ocr else ""
+        battery_voltage = _validate_finite_range(battery_voltage, "battery_voltage", 0.0, 20.0)
+        battery_percent = _validate_finite_range(battery_percent, "battery_percent", 0.0, 100.0)
+        temperature_c = _validate_finite_range(temperature_c, "temperature_c", -50.0, 100.0)
+        power_mode = (power_mode or "unknown").strip().lower()
+        if power_mode not in ALLOWED_POWER_MODES:
+            raise HTTPException(
+                status_code=422,
+                detail=f"power_mode must be one of {sorted(ALLOWED_POWER_MODES)}",
+            )
 
-        capture_lock: Optional[asyncio.Lock] = None
+        def _cache_capture_response(cid: str, payload: Dict[str, Any]) -> None:
+            app.state.recent_captures[cid] = payload
+            app.state.recent_captures.move_to_end(cid)
+            while len(app.state.recent_captures) > RECENT_CAPTURE_CACHE_MAX:
+                app.state.recent_captures.popitem(last=False)
+
+        def _lookup_existing_capture(cid: str) -> Optional[Dict[str, Any]]:
+            cached = app.state.recent_captures.get(cid)
+            if cached is not None:
+                return cached
+            stored = db.get_reading_by_capture_id(cid)
+            if stored is None:
+                return None
+            if stored["accepted"]:
+                status_str = "ok"
+            elif stored.get("confidence") == "failed":
+                status_str = "ocr_failed_telemetry_saved"
+            else:
+                status_str = "quarantined"
+            payload = {
+                "status": status_str,
+                "reading": stored,
+                "telemetry": db.compute_telemetry_summary(),
+                "edge_config": _extract_edge_config(db.get_calibration()),
+            }
+            _cache_capture_response(cid, payload)
+            return payload
+
         if capture_id:
-            capture_lock = app.state.inflight_captures.setdefault(capture_id, asyncio.Lock())
-            await capture_lock.acquire()
+            existing = _lookup_existing_capture(capture_id)
+            if existing is not None:
+                logger.info("Returning cached idempotent response for X-Capture-Id=%s", capture_id)
+                return existing
+
+        lock_entry: Optional[Dict[str, Any]] = None
+        if capture_id:
+            lock_entry = app.state.inflight_captures.get(capture_id)
+            if lock_entry is None:
+                lock_entry = {"lock": asyncio.Lock(), "waiters": 0}
+                app.state.inflight_captures[capture_id] = lock_entry
+            lock_entry["waiters"] += 1
+            await lock_entry["lock"].acquire()
 
         try:
-            if capture_id and capture_id in app.state.recent_captures:
-                logger.info("Returning cached idempotent response for X-Capture-Id=%s", capture_id)
-                return app.state.recent_captures[capture_id]
+            if capture_id:
+                existing = _lookup_existing_capture(capture_id)
+                if existing is not None:
+                    logger.info("Returning cached idempotent response for X-Capture-Id=%s", capture_id)
+                    return existing
 
             image_bytes = await _read_upload_limited(image, cfg.max_upload_bytes)
             if not image_bytes:
@@ -422,13 +481,13 @@ def create_app(
                     max_flow_m3h=max_flow,
                 )
                 needs_retry = (
-                    (not check.accepted)
-                    or bool(ocr_result.gear_conflict)
-                    or bool(cv_hint)
-                    or (
-                        ocr_result.confidence == "low"
-                        and (ocr_deadline - time.monotonic()) >= 10.0
+                    (
+                        (not check.accepted)
+                        or bool(ocr_result.gear_conflict)
+                        or bool(cv_hint)
+                        or (ocr_result.confidence == "low")
                     )
+                    and (ocr_deadline - time.monotonic()) >= MIN_RETRY_BUDGET_SECONDS
                 )
                 if needs_retry:
                     reasons: List[str] = []
@@ -452,27 +511,55 @@ def create_app(
                         "OCR pass 1 flagged (%s); running verification pass...",
                         reason_str,
                     )
-                    ocr_result = await _call_ocr(hint=hint)
-                    ocr_result, cv_summary, _ = fuse_ocr_with_cv(
-                        ocr_result=ocr_result,
-                        cv_result=cv_result,
-                        previous_reading_m3=prev_m3,
-                        elapsed_hours=elapsed_hours,
-                        max_flow_m3h=max_flow,
-                        is_final_pass=True,
-                    )
-                    if ocr_result.gear_conflict:
-                        logger.warning(
-                            "OCR pass 2 still has 10:1 gear conflict (%s); capping confidence to low",
-                            ocr_result.gear_conflict,
+                    try:
+                        pass2_result = await _call_ocr(hint=hint)
+                        pass2_result, pass2_cv_summary, _ = fuse_ocr_with_cv(
+                            ocr_result=pass2_result,
+                            cv_result=cv_result,
+                            previous_reading_m3=prev_m3,
+                            elapsed_hours=elapsed_hours,
+                            max_flow_m3h=max_flow,
+                            is_final_pass=True,
                         )
-                        ocr_result.confidence = "low"
-                    check = validate_reading_plausibility(
-                        reading_m3=ocr_result.reading_m3,
-                        confidence=ocr_result.confidence,
-                        previous_reading_m3=prev_m3,
-                        elapsed_hours=elapsed_hours,
-                        max_flow_m3h=max_flow,
+                        if pass2_result.gear_conflict:
+                            logger.warning(
+                                "OCR pass 2 still has 10:1 gear conflict (%s); capping confidence to low",
+                                pass2_result.gear_conflict,
+                            )
+                            pass2_result.confidence = "low"
+                        pass2_check = validate_reading_plausibility(
+                            reading_m3=pass2_result.reading_m3,
+                            confidence=pass2_result.confidence,
+                            previous_reading_m3=prev_m3,
+                            elapsed_hours=elapsed_hours,
+                            max_flow_m3h=max_flow,
+                        )
+                        ocr_result = pass2_result
+                        cv_summary = pass2_cv_summary
+                        check = pass2_check
+                    except Exception as pass2_exc:
+                        safe_pass2 = redact_sensitive_text(
+                            str(pass2_exc), (cfg.llm_api_key, cfg.api_key)
+                        )
+                        logger.warning(
+                            "OCR pass 2 failed (%s); preserving pass 1 result (%.3f m³, accepted=%s)",
+                            _truncate_text(safe_pass2, MAX_REJECTION_REASON_CHARS),
+                            ocr_result.reading_m3,
+                            check.accepted,
+                        )
+                        if isinstance(cv_summary, dict):
+                            cv_summary = dict(cv_summary)
+                            cv_summary["pass2_error"] = _truncate_text(safe_pass2, 120)
+                elif (
+                    (not check.accepted)
+                    or bool(ocr_result.gear_conflict)
+                    or bool(cv_hint)
+                    or (ocr_result.confidence == "low")
+                ):
+                    logger.warning(
+                        "Skipping OCR pass 2 retry because only %.1fs remain in total budget (< %.1fs)",
+                        max(0.0, ocr_deadline - time.monotonic()),
+                        MIN_RETRY_BUDGET_SECONDS,
                     )
             except Exception as exc:
                 safe_exc = redact_sensitive_text(str(exc), (cfg.llm_api_key, cfg.api_key))
@@ -503,6 +590,7 @@ def create_app(
                     power_mode=power_mode,
                     temperature_c=temperature_c,
                     raw_llm_response=_truncate_text(safe_exc, MAX_RAW_ERROR_CHARS),
+                    capture_id=capture_id or None,
                 )
                 result_payload = {
                     "status": "ocr_failed_telemetry_saved",
@@ -511,9 +599,7 @@ def create_app(
                     "edge_config": edge_cfg,
                 }
                 if capture_id:
-                    app.state.recent_captures[capture_id] = result_payload
-                    while len(app.state.recent_captures) > RECENT_CAPTURE_CACHE_MAX:
-                        app.state.recent_captures.popitem(last=False)
+                    _cache_capture_response(capture_id, result_payload)
                 return result_payload
 
             if not check.accepted:
@@ -549,6 +635,7 @@ def create_app(
                     if cv_summary is not None
                     else None
                 ),
+                capture_id=capture_id or None,
             )
 
             result_payload = {
@@ -558,14 +645,13 @@ def create_app(
                 "edge_config": edge_cfg,
             }
             if capture_id:
-                app.state.recent_captures[capture_id] = result_payload
-                while len(app.state.recent_captures) > RECENT_CAPTURE_CACHE_MAX:
-                    app.state.recent_captures.popitem(last=False)
+                _cache_capture_response(capture_id, result_payload)
             return result_payload
         finally:
-            if capture_lock is not None:
-                capture_lock.release()
-                if not capture_lock.locked():
+            if lock_entry is not None:
+                lock_entry["waiters"] -= 1
+                lock_entry["lock"].release()
+                if lock_entry["waiters"] == 0:
                     app.state.inflight_captures.pop(capture_id, None)
 
     @app.get("/api/meter/quarantined")

@@ -1,3 +1,4 @@
+import calendar
 import logging
 from dataclasses import dataclass
 from datetime import datetime
@@ -221,6 +222,32 @@ def _bcd_to_int(val: int) -> Optional[int]:
     return hi * 10 + lo
 
 
+def _seconds_until_next_monthly_alarm(
+    now_dt: datetime,
+    day: int,
+    hour: int,
+    minute: int,
+    second: int,
+) -> Optional[float]:
+    """
+    Returns seconds from `now_dt` until the next occurrence of a day-of-month alarm
+    `(day, hour, minute, second)` (matching PCF85063A RTC semantics across month rolls).
+    """
+    year, month = now_dt.year, now_dt.month
+    for offset in range(13):
+        m_total = (month - 1) + offset
+        cand_year = year + (m_total // 12)
+        cand_month = (m_total % 12) + 1
+        max_day = calendar.monthrange(cand_year, cand_month)[1]
+        if day > max_day:
+            continue
+        cand = datetime(cand_year, cand_month, day, hour, minute, second)
+        delta_s = (cand - now_dt.replace(tzinfo=None)).total_seconds()
+        if delta_s > 0:
+            return delta_s
+    return None
+
+
 def _check_alarm1_registers(
     s_reg: int,
     m_reg: int,
@@ -228,6 +255,8 @@ def _check_alarm1_registers(
     d_reg: int,
     require_future: bool = False,
     now_dhms: Optional[tuple] = None,
+    now_dt: Optional[datetime] = None,
+    max_future_days: Optional[float] = 7.0,
 ) -> bool:
     regs = (s_reg, m_reg, h_reg, d_reg)
     # Witty Pi 4 `clear_startup_time` writes 0x00 to regs 27..31 (day 0 or 0xFF is never valid).
@@ -256,13 +285,31 @@ def _check_alarm1_registers(
     ):
         return False
 
-    if now_dhms is None:
-        now = datetime.now()
-        now_dhms = (now.day, now.hour, now.minute, now.second)
+    if now_dt is None and now_dhms is None:
+        now_dt = datetime.now()
+        now_dhms = (now_dt.day, now_dt.hour, now_dt.minute, now_dt.second)
+    elif now_dt is not None and now_dhms is None:
+        now_dhms = (now_dt.day, now_dt.hour, now_dt.minute, now_dt.second)
 
+    assert now_dhms is not None
     cur_day, cur_h, cur_m, cur_s = now_dhms
     if day == cur_day and (hour, minute, second) <= (cur_h, cur_m, cur_s):
         return False
+
+    # Reject stale dated alarms from an earlier day of the month (which wrap ~28-31 days
+    # into next month on PCF85063A instead of waking on schedule).
+    if max_future_days is not None and max_future_days > 0:
+        if now_dt is not None:
+            wait_s = _seconds_until_next_monthly_alarm(now_dt, day, hour, minute, second)
+            if wait_s is None or (wait_s / 86400.0) > max_future_days:
+                return False
+        else:
+            days_ahead = (day - cur_day) % 31
+            if days_ahead == 0 and (hour, minute, second) <= (cur_h, cur_m, cur_s):
+                days_ahead = 31
+            if days_ahead > max_future_days:
+                return False
+
     return True
 
 
@@ -270,15 +317,16 @@ def is_wittypi_startup_alarm_set(
     i2c_bus: int = 1,
     require_future: bool = False,
     now: Optional[datetime] = None,
+    max_future_days: Optional[float] = 7.0,
 ) -> Optional[bool]:
     """
     Checks Witty Pi 4 L3V7's ATtiny841 hardware startup alarm (ALARM1) registers
     over I2C (`0x08`). Returns:
       - `True` if a valid startup alarm is programmed (DAY is 0x01-0x31 BCD or 0x80 wildcard,
         no register is 0xFF, and at least one field is armed; when `require_future=True`,
-        also verifies fixed dated alarms are strictly in the future relative to current time)
+        also verifies fixed dated alarms are strictly in the future and within `max_future_days`)
       - `False` if ALARM1 is cleared (`0x00`), unprogrammed (`0xFF`), all wildcards (`0x80`),
-        or (when `require_future=True`) still holds a past timestamp from the wakeup that just fired
+        or (when `require_future=True`) still holds a past/stale timestamp from a prior wakeup
       - `None` if I2C / Witty Pi is unavailable (e.g. bench testing without HAT)
     """
     try:
@@ -295,8 +343,10 @@ def is_wittypi_startup_alarm_set(
             d_reg = bus.read_byte_data(WITTYPI_I2C_ADDR, REG_CONF_DAY_ALARM1)
 
             now_dhms: Optional[tuple] = None
+            now_dt: Optional[datetime] = None
             if require_future:
                 if now is not None:
+                    now_dt = now
                     now_dhms = (now.day, now.hour, now.minute, now.second)
                 else:
                     # Prefer Witty Pi's own RTC clock (local time) so system clock skew can't mislead us
@@ -312,6 +362,12 @@ def is_wittypi_startup_alarm_set(
                             and rtc_s is not None and 0 <= rtc_s <= 59
                         ):
                             now_dhms = (rtc_d, rtc_h, rtc_m, rtc_s)
+                            sys_now = datetime.now()
+                            # Anchor RTC day/time to the closest calendar month when matching sys_now
+                            if rtc_d <= calendar.monthrange(sys_now.year, sys_now.month)[1]:
+                                now_dt = datetime(
+                                    sys_now.year, sys_now.month, rtc_d, rtc_h, rtc_m, rtc_s
+                                )
                     except Exception:
                         pass
 
@@ -322,6 +378,8 @@ def is_wittypi_startup_alarm_set(
                 d_reg,
                 require_future=require_future,
                 now_dhms=now_dhms,
+                now_dt=now_dt,
+                max_future_days=max_future_days,
             )
         finally:
             bus.close()

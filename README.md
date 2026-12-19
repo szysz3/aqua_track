@@ -190,6 +190,16 @@ curl -s -X POST http://<DOCKER_HOST_IP>:8080/api/meter/calibration \
 
 ---
 
+## Security & LAN Trust Model
+
+AquaTrack is built for a **trusted private home LAN** — **do not expose port `8080` directly to the public internet**.
+- **Optional write authentication:** Setting `AQUATRACK_API_KEY` protects `POST /api/meter/ingest` and `POST /api/meter/calibration` (`X-API-Key` or `Authorization: Bearer`). Read endpoints (`/health`, `/setup`, `/api/ha/status`, `/api/meter/history`, `/api/meter/latest-*`, `/api/meter/quarantined*`) remain open on the LAN by design; use a VPN or authenticating HTTPS reverse proxy for remote access.
+- **Home Assistant `verify_ssl`:** `image.aquatrack_last_ocr_photo` defaults to `verify_ssl: false` for plain LAN HTTP/self-signed certs; flip to `true` behind a trusted TLS certificate.
+- **Witty Pi 4 installer:** `setup_rpi.sh` downloads and runs UUGear's unpinned `WittyPi4/install.sh` as `root` if `~/wittypi` is missing. Install Witty Pi manually first and pass `--skip-wittypi-install` if you prefer inspecting it beforehand.
+- **CLI secrets:** In `backend/scripts/setup.sh`, prefer interactive prompts or editing `backend/.env` over passing `--llm-api-key` / `--api-key` on the command line (visible in `ps`). See [SECURITY.md](SECURITY.md) for details.
+
+---
+
 ## Development, Testing & Backups
 
 ```bash

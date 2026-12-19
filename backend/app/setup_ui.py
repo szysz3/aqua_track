@@ -254,6 +254,7 @@ SETUP_HTML = """<!DOCTYPE html>
           <div><label>Wake Interval (min)</label><input type="number" step="15" id="wake_interval_minutes" value="${escapeHtml(c.wake_interval_minutes)}" /></div>
           <div><label>Active NeoPixels (0-15)</label><input type="text" id="active_led_indices" value="${escapeHtml((c.active_led_indices || []).join(','))}" /></div>
           <div><label>LED Brightness (0-1)</label><input type="number" step="0.02" id="led_brightness" value="${escapeHtml(c.led_brightness)}" /></div>
+          <div><label>LED Color RGB (r,g,b)</label><input type="text" id="led_color_rgb" value="${escapeHtml((c.led_color_rgb || [255, 200, 160]).join(','))}" /></div>
           <div><label>Camera EV Bias (-2.5..2.0)</label><input type="number" step="0.1" id="exposure_ev" value="${escapeHtml(c.exposure_ev ?? -0.4)}" /></div>
         </div>
       `;
@@ -277,6 +278,10 @@ SETUP_HTML = """<!DOCTYPE html>
         .split(',')
         .map(s => parseInt(s.trim(), 10))
         .filter(n => !isNaN(n));
+      const ledColor = document.getElementById('led_color_rgb').value
+        .split(',')
+        .map(s => parseInt(s.trim(), 10))
+        .filter(n => !isNaN(n));
 
       const payload = {
         rotate_deg: parseInt(document.getElementById('rotate_deg').value, 10),
@@ -287,6 +292,7 @@ SETUP_HTML = """<!DOCTYPE html>
         max_flow_m3h: parseFloat(document.getElementById('max_flow_m3h').value),
         active_led_indices: leds,
         led_brightness: parseFloat(document.getElementById('led_brightness').value),
+        led_color_rgb: ledColor,
         exposure_ev: parseFloat(document.getElementById('exposure_ev').value),
         wake_interval_minutes: parseInt(document.getElementById('wake_interval_minutes').value, 10)
       };

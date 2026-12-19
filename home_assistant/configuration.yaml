@@ -189,6 +189,11 @@ input_number:
     unit_of_measurement: "m³"
     icon: mdi:pencil-ruler
 
+input_boolean:
+  aquatrack_defaults_initialized:
+    name: "AquaTrack Defaults Initialized"
+    icon: mdi:check-circle-outline
+
 # ============================================================================
 # Utility Meters (Daily and Manual-Reset Billing Cycle Since Last Payment)
 # ============================================================================
@@ -326,11 +331,14 @@ script:
 automation:
   - id: aquatrack_init_defaults
     alias: "AquaTrack: Initialize Default Water Tariff"
-    description: "Seeds 7.18 PLN/m³ gross tariff on first install without overwriting later edits."
+    description: "Seeds 7.18 PLN/m³ gross tariff once on first install without overwriting later edits (including 0.00)."
     triggers:
       - trigger: homeassistant
         event: start
-    conditions: []
+    conditions:
+      - condition: state
+        entity_id: input_boolean.aquatrack_defaults_initialized
+        state: "off"
     actions:
       - if:
           - condition: numeric_state
@@ -342,6 +350,9 @@ automation:
               entity_id: input_number.aquatrack_water_tariff
             data:
               value: 7.18
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.aquatrack_defaults_initialized
     mode: single
 
   - id: aquatrack_water_alerts

@@ -1,0 +1,4 @@
+[tool.pytest.ini_options]
+pythonpath = ["backend"]
+testpaths = ["backend/tests", "water_meter_reader/tests"]
+addopts = "-v"

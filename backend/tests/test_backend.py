@@ -1114,3 +1114,221 @@ def test_hybrid_cv_llm_fusion_refines_p0001_and_retries_major_conflict(tmp_path:
     assert r3.json()["status"] == "quarantined"
     cv_meta3 = json.loads(r3.json()["reading"]["cv_verification"])
     assert cv_meta3["status"] == "skipped_llm_unreadable"
+
+
+def test_parse_llm_json_strict_types_and_unreadable_null():
+    import pytest
+
+    res_unreadable = parse_llm_json_response(
+        '{"digital_m3": null, "pointer_01": null, "pointer_001": null, "confidence": "unreadable"}',
+        previous_reading_m3=1334.125,
+    )
+    assert res_unreadable.confidence == "unreadable"
+    assert res_unreadable.reading_m3 == 1334.125
+
+    for bad_raw in (
+        '{"digital_m3": true, "pointer_01": 0, "pointer_001": 0, "confidence": "high"}',
+        '{"digital_m3": 1334, "pointer_01": false, "pointer_001": 0, "confidence": "high"}',
+        '{"digital_m3": 1334.9, "pointer_01": 2, "pointer_001": 3, "confidence": "high"}',
+        '{"digital_m3": 1334, "pointer_01": 2.9, "pointer_001": 3, "confidence": "high"}',
+    ):
+        with pytest.raises(ValueError):
+            parse_llm_json_response(bad_raw)
+
+
+def test_narrow_backward_clamp_routes_large_drop_to_retry():
+    # Small <= 25 L jitter still clamps for monotonicity
+    assert reconcile_meter_reading(1334, 1, 7, previous_reading_m3=1334.190, pointer_0001=5) == 1334.190
+    # Large -70 L backward misread must NOT be silently clamped to prev
+    dropped = reconcile_meter_reading(1334, 1, 2, previous_reading_m3=1334.190, pointer_0001=0)
+    assert dropped == 1334.120
+    assert not validate_reading_plausibility(dropped, "high", 1334.190, elapsed_hours=4.0).accepted
+
+
+def test_pass2_failure_preserves_pass1_and_budget_check(tmp_path: Path):
+    import json
+
+    meter_jpeg = _make_synthetic_sensus820_jpeg(1.448, 4.48, 4.80)
+
+    class _Pass2FailingOCR:
+        def __init__(self):
+            self.calls = 0
+
+        async def read_meter_image(self, *args, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                # Major dial mismatch vs CV (x0,01=9 vs CV 4) -> triggers Pass 2
+                return OCRReadingResult(
+                    1334, 1, 9, 1334.190, "high", '{"digital_m3":1334}', pointer_0001=0
+                )
+            raise RuntimeError("Vision LLM timeout on pass 2")
+
+    ocr = _Pass2FailingOCR()
+    app = create_app(settings=Settings(data_dir=tmp_path / "p2fail"), ocr_client=ocr)
+    client = TestClient(app)
+    client.post(
+        "/api/meter/calibration",
+        json={"baseline_m3": 1334.137, "rotate_deg": 0, "center_crop_margin": 0.0},
+    )
+    res = client.post(
+        "/api/meter/ingest",
+        files={"image": ("meter.jpg", meter_jpeg, "image/jpeg")},
+    )
+    assert res.status_code == 200
+    assert ocr.calls == 2
+    assert res.json()["status"] == "ok"
+    assert res.json()["reading"]["reading_m3"] == 1334.190
+    cv_meta = json.loads(res.json()["reading"]["cv_verification"])
+    assert "pass2_error" in cv_meta
+
+    # Exhausted total budget (< 10s) skips Pass 2 even on plausibility failure
+    dummy_low_budget = DummyVisionOCR(
+        OCRReadingResult(1834, 1, 9, 1834.190, "high", '{"digital_m3":1834}', pointer_0001=0)
+    )
+    app_low = create_app(
+        settings=Settings(data_dir=tmp_path / "lowb", llm_total_budget_seconds=5.0),
+        ocr_client=dummy_low_budget,
+    )
+    client_low = TestClient(app_low)
+    client_low.post("/api/meter/calibration", json={"baseline_m3": 1334.137})
+    res_low = client_low.post(
+        "/api/meter/ingest",
+        files={"image": ("meter.jpg", _make_test_jpeg(), "image/jpeg")},
+    )
+    assert res_low.status_code == 200
+    assert res_low.json()["status"] == "quarantined"
+    assert dummy_low_budget.calls == 1
+
+
+def test_capture_id_persistence_concurrent_lock_and_validation(tmp_path: Path):
+    import asyncio
+    import httpx
+
+    class _SlowOCR:
+        def __init__(self):
+            self.calls = 0
+
+        async def read_meter_image(self, *args, **kwargs):
+            self.calls += 1
+            await asyncio.sleep(0.05)
+            return OCRReadingResult(1330, 5, 2, 1330.520, "high", '{"digital_m3":1330}')
+
+    ocr = _SlowOCR()
+    app = create_app(settings=Settings(data_dir=tmp_path), ocr_client=ocr)
+    client = TestClient(app)
+    jpeg = _make_test_jpeg()
+
+    # Header sanitization & telemetry bounds
+    assert client.post(
+        "/api/meter/ingest",
+        files={"image": ("m.jpg", jpeg, "image/jpeg")},
+        headers={"X-Capture-Id": "bad id!"},
+    ).status_code == 400
+    assert client.post(
+        "/api/meter/ingest",
+        files={"image": ("m.jpg", jpeg, "image/jpeg")},
+        data={"battery_percent": "150"},
+    ).status_code == 422
+    assert client.post(
+        "/api/meter/ingest",
+        files={"image": ("m.jpg", jpeg, "image/jpeg")},
+        data={"power_mode": "solar"},
+    ).status_code == 422
+
+    # Concurrent retries with same X-Capture-Id serialize cleanly with zero lock-pop race
+    async def _run_concurrent():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
+            tasks = [
+                ac.post(
+                    "/api/meter/ingest",
+                    files={"image": ("m.jpg", jpeg, "image/jpeg")},
+                    headers={"X-Capture-Id": "concurrent-wake-1"},
+                )
+                for _ in range(3)
+            ]
+            return await asyncio.gather(*tasks)
+
+    responses = asyncio.run(_run_concurrent())
+    assert all(r.status_code == 200 for r in responses)
+    ids = {r.json()["reading"]["id"] for r in responses}
+    assert len(ids) == 1
+    assert ocr.calls == 1
+    assert app.state.inflight_captures == {}
+
+    # Clear in-memory LRU (simulating container restart) -> SQLite capture_id deduplicates!
+    app.state.recent_captures.clear()
+    r_after_restart = client.post(
+        "/api/meter/ingest",
+        files={"image": ("m.jpg", jpeg, "image/jpeg")},
+        headers={"X-Capture-Id": "concurrent-wake-1"},
+    )
+    assert r_after_restart.status_code == 200
+    assert r_after_restart.json()["reading"]["id"] == next(iter(ids))
+    assert ocr.calls == 1
+
+
+def test_manual_baseline_flow_guard_headers_and_1h_leak_window(tmp_path: Path):
+    from app.pointer_cv import _signed_angle_diff_deg
+    import app.image_processing as img_proc
+
+    # Signed circular angle diff wrap safety
+    assert abs(_signed_angle_diff_deg(-179.0, 159.2) - 21.8) < 1e-6
+
+    # Decompression pixel-count guard
+    orig_max = img_proc.MAX_DECODED_IMAGE_PIXELS
+    try:
+        img_proc.MAX_DECODED_IMAGE_PIXELS = 100
+        try:
+            img_proc.preprocess_meter_image(_make_test_jpeg(), {})
+            assert False, "Expected ValueError for oversized image dimensions"
+        except ValueError as exc:
+            assert "pixel count" in str(exc)
+    finally:
+        img_proc.MAX_DECODED_IMAGE_PIXELS = orig_max
+
+    app = create_app(settings=Settings(data_dir=tmp_path / "hdr"))
+    client = TestClient(app)
+    db = app.state.db
+
+    # Security headers and led_color_rgb control on /setup
+    setup_res = client.get("/setup")
+    assert setup_res.status_code == 200
+    assert setup_res.headers.get("x-content-type-options") == "nosniff"
+    assert setup_res.headers.get("x-frame-options") == "DENY"
+    assert "content-security-policy" in {k.lower() for k in setup_res.headers.keys()}
+    assert "led_color_rgb" in setup_res.text
+
+    # First quarantined automatic event with no accepted reading: last_updated is None
+    db.insert_reading(
+        0.0, 0, 0, 0, confidence="unreadable", source="automatic", accepted=False
+    )
+    uninit = client.get("/api/ha/status").json()
+    assert uninit["last_updated"] is None
+    assert uninit["last_seen"] is not None
+
+    # 1h cadence: 3 intervals (3h span) must NOT trigger leak; 6 intervals (6h span) MUST trigger
+    t0 = datetime(2026, 12, 1, 8, 0, tzinfo=timezone.utc)
+    for i in range(4):
+        val = round(1330.000 + i * 0.005, 3)
+        dig, p01, p001, p0001 = decompose_reading_m3(val)
+        db.insert_reading(
+            val, dig, p01, p001, pointer_0001=p0001, source="automatic", created_at=t0 + timedelta(hours=i)
+        )
+    assert db.compute_telemetry_summary()["leak_detected"] is False
+
+    for i in range(4, 7):
+        val = round(1330.000 + i * 0.005, 3)
+        dig, p01, p001, p0001 = decompose_reading_m3(val)
+        db.insert_reading(
+            val, dig, p01, p001, pointer_0001=p0001, source="automatic", created_at=t0 + timedelta(hours=i)
+        )
+    summary_1h = db.compute_telemetry_summary()
+    assert summary_1h["leak_detected"] is True
+    assert summary_1h["flow_rate_lph"] == 5.0
+
+    # Manual baseline adjustment +0.050 m³ shortly after automatic read must NOT spike flow_rate_lph
+    db.update_calibration_and_baseline({}, baseline_m3=1330.080)
+    summary_after_manual = db.compute_telemetry_summary()
+    assert summary_after_manual["reading_m3"] == 1330.080
+    assert summary_after_manual["flow_rate_lph"] == 5.0

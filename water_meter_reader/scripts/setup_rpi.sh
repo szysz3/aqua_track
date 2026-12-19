@@ -227,7 +227,7 @@ read_etc_env_var() {
   local file="/etc/aquatrack/env"
   run_root test -f "${file}" || return 0
   run_root python3 - "${file}" "${key}" << 'PYEOF' 2>/dev/null || true
-import sys
+import re, sys
 path, key = sys.argv[1], sys.argv[2]
 val = ""
 with open(path, "r", encoding="utf-8", errors="ignore") as f:
@@ -239,7 +239,10 @@ with open(path, "r", encoding="utf-8", errors="ignore") as f:
         if k.strip() == key:
             v = v.strip()
             if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+                quote = v[0]
                 v = v[1:-1]
+                if quote == '"':
+                    v = re.sub(r'\\(["\\])', r'\1', v)
             val = v
 sys.stdout.write(val)
 PYEOF

@@ -14,7 +14,7 @@
  */
 
 (() => {
-const CARD_VERSION = "2.1.0";
+const CARD_VERSION = "2.3.0";
 
 const DEFAULT_ENTITIES = {
   meter_total: "sensor.aquatrack_water_meter_total",
@@ -1551,7 +1551,7 @@ const PHOTO_TEMPLATE = `
         </div>
 
         <div class="dial-row" id="box-dials" title="Tap to inspect processed photo">
-          <span class="meta-label">Decoded Dials</span>
+          <span class="meta-label" id="label-dials">Decoded Dials</span>
           <span class="dial-chips" id="val-dials">--</span>
         </div>
 
@@ -2000,6 +2000,7 @@ class AquaTrackOcrPhotoCard extends HTMLElement {
       boxDelta: q("box-delta"),
       valDelta: q("val-delta"),
       boxDials: q("box-dials"),
+      labelDials: q("label-dials"),
       valDials: q("val-dials"),
       hintRow: q("hint-row"),
       hintText: q("hint-text"),
@@ -2084,7 +2085,7 @@ class AquaTrackOcrPhotoCard extends HTMLElement {
     const zoomBtn = document.createElement("button");
     zoomBtn.type = "button";
     zoomBtn.className = "btn";
-    zoomBtn.textContent = "Zoom 1.8×";
+    zoomBtn.textContent = "Zoom 1.75×";
 
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
@@ -2108,7 +2109,7 @@ class AquaTrackOcrPhotoCard extends HTMLElement {
     const toggleZoom = () => {
       const zoomed = stage.classList.toggle("zoomed");
       zoomBtn.classList.toggle("active", zoomed);
-      zoomBtn.textContent = zoomed ? "Fit" : "Zoom 1.8×";
+      zoomBtn.textContent = zoomed ? "Fit" : "Zoom 1.75×";
     };
     zoomBtn.addEventListener("click", toggleZoom);
     fullImg.addEventListener("click", toggleZoom);
@@ -2235,9 +2236,11 @@ class AquaTrackOcrPhotoCard extends HTMLElement {
 
     if (meta.isQuar) {
       const detail = String(meta.quarReason || "quarantined").replace(/^quarantined:\s*/i, "");
+      if (this._el.labelDials) this._el.labelDials.textContent = "Last Accepted Dials";
       this._el.hintRow.className = "hint-row warn";
       this._el.hintText.textContent = `Check photo: ${detail}`;
     } else {
+      if (this._el.labelDials) this._el.labelDials.textContent = "Decoded Dials";
       this._el.hintRow.className = "hint-row";
       this._el.hintText.textContent = src
         ? "Tap photo to inspect full size"

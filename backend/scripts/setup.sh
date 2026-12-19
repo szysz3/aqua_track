@@ -60,10 +60,10 @@ Usage:
 
 Options:
   --port <port>             Host port to publish (sets AQUATRACK_PORT in backend/.env)
-  --llm-api-key <key>       Vision LLM API key (sets OPENAI_API_KEY)
+  --llm-api-key <key>       Vision LLM API key (sets OPENAI_API_KEY; visible in `ps`, prefer prompt or .env)
   --llm-base-url <url>      Vision LLM endpoint URL (sets LLM_BASE_URL)
   --llm-model <model>       Vision LLM model name (sets LLM_MODEL, default: gpt-6.1-terra)
-  --api-key <token>         Optional shared secret for write endpoints (sets AQUATRACK_API_KEY)
+  --api-key <token>         Optional shared secret for write endpoints (sets AQUATRACK_API_KEY; visible in `ps`)
   --baseline <m3>           Set initial manual water meter baseline (m3) after startup
   --reconfigure             Prompt to review/update backend/.env even if already configured
   --skip-build              Skip Docker image rebuild (`docker compose up -d`)

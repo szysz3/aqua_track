@@ -479,3 +479,81 @@ def test_save_edge_config_secret_hygiene_and_capture_id_retry(tmp_path: Path, mo
     )
     assert resp["status"] == "ok"
     assert len(seen_ids) == 2 and seen_ids[0] and seen_ids[0] == seen_ids[1]
+
+
+def test_alarm1_rejects_stale_previous_day_and_handles_month_roll(monkeypatch):
+    from datetime import datetime
+
+    # Stale ALARM1 from yesterday (day=14 12:00 vs now day=15 10:00) would sleep ~30 days!
+    yesterday_alarm = _FakeSMBus(
+        alarm_regs={
+            battery_telemetry.REG_CONF_SECOND_ALARM1: 0x00,
+            battery_telemetry.REG_CONF_MINUTE_ALARM1: 0x00,
+            battery_telemetry.REG_CONF_HOUR_ALARM1: 0x12,
+            battery_telemetry.REG_CONF_DAY_ALARM1: 0x14,
+        }
+    )
+    monkeypatch.setitem(sys.modules, "smbus2", types.SimpleNamespace(SMBus=lambda _: yesterday_alarm))
+    now_dec15 = datetime(2026, 12, 15, 10, 0, 0)
+    assert battery_telemetry.is_wittypi_startup_alarm_set(require_future=True, now=now_dec15) is False
+    # Custom monthly schedules can opt out by passing max_future_days=None
+    assert (
+        battery_telemetry.is_wittypi_startup_alarm_set(
+            require_future=True, now=now_dec15, max_future_days=None
+        )
+        is True
+    )
+
+    # Month rollover (Dec 31 23:00 -> Jan 01 03:00 = 4h ahead) must report True
+    rollover_alarm = _FakeSMBus(
+        alarm_regs={
+            battery_telemetry.REG_CONF_SECOND_ALARM1: 0x00,
+            battery_telemetry.REG_CONF_MINUTE_ALARM1: 0x00,
+            battery_telemetry.REG_CONF_HOUR_ALARM1: 0x03,
+            battery_telemetry.REG_CONF_DAY_ALARM1: 0x01,
+        }
+    )
+    monkeypatch.setitem(sys.modules, "smbus2", types.SimpleNamespace(SMBus=lambda _: rollover_alarm))
+    now_dec31 = datetime(2026, 12, 31, 23, 0, 0)
+    assert battery_telemetry.is_wittypi_startup_alarm_set(require_future=True, now=now_dec31) is True
+
+
+def test_sync_schedule_atomic_write_and_rpicam_awb_fallback(tmp_path: Path, monkeypatch):
+    wp = tmp_path / "wittypi"
+    wp.mkdir()
+    (wp / "runScript.sh").write_text("#!/bin/sh\nexit 0\n")
+    sched = wp / "schedule.wpi"
+    sched.write_text("# Managed by AquaTrack (wake_interval_minutes=240)\nON M2 WAIT\nOFF H3 M58\n")
+    monkeypatch.setenv("WITTYPI_DIR", str(wp))
+    monkeypatch.setattr(capture_and_push, "wait_for_wittypi_alarm_ready", lambda **kw: None)
+    monkeypatch.setattr(
+        capture_and_push.subprocess,
+        "run",
+        lambda cmd, **kw: types.SimpleNamespace(returncode=0),
+    )
+
+    assert capture_and_push.sync_wittypi_schedule_if_changed(240, 120) is True
+    assert "wake_interval_minutes=120" in sched.read_text()
+    assert not list(wp.glob(".schedule.*.tmp"))
+
+    # Verify rpicam-jpeg fallback forwards --awb indoor
+    captured_cmds = []
+    monkeypatch.setitem(sys.modules, "picamera2", None)
+    monkeypatch.setattr(capture_and_push.shutil, "which", lambda name: "/usr/bin/rpicam-jpeg" if name == "rpicam-jpeg" else None)
+    monkeypatch.setattr(capture_and_push.time, "sleep", lambda _: None)
+
+    def fake_run(cmd, **kw):
+        captured_cmds.append(cmd)
+        return types.SimpleNamespace(stdout=b"\xff\xd8\xff", returncode=0)
+
+    monkeypatch.setattr(capture_and_push.subprocess, "run", fake_run)
+
+    class _NoLeds:
+        available = True
+        init_error = None
+        def illuminate(self, **kw): pass
+        def off(self): pass
+
+    out = capture_and_push.capture_still_jpeg({"awb_mode": "indoor"}, _NoLeds())
+    assert out == b"\xff\xd8\xff"
+    assert "--awb" in captured_cmds[0] and "indoor" in captured_cmds[0]

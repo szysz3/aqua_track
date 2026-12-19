@@ -1,6 +1,8 @@
 import io
 from typing import Any, Dict, Optional, Tuple
-from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOps
+
+MAX_DECODED_IMAGE_PIXELS = 25_000_000
 
 
 def _build_disk_mask(size: Tuple[int, int], radius_ratio: float) -> Image.Image:
@@ -220,7 +222,16 @@ def preprocess_meter_image(
          and clean unsharp-mask edge crispening.
     """
     try:
-        img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        with Image.open(io.BytesIO(image_bytes)) as opened:
+            w_raw, h_raw = opened.size
+            if w_raw <= 0 or h_raw <= 0 or (w_raw * h_raw) > MAX_DECODED_IMAGE_PIXELS:
+                raise ValueError(
+                    f"Image dimensions ({w_raw}x{h_raw}) exceed max allowed pixel count ({MAX_DECODED_IMAGE_PIXELS})"
+                )
+            transposed = ImageOps.exif_transpose(opened)
+            img = transposed.convert("RGB")
+    except ValueError:
+        raise
     except Exception as exc:
         raise ValueError(f"Invalid image data: {exc}") from exc
 

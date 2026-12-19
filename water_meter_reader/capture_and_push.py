@@ -360,6 +360,18 @@ def capture_still_jpeg(cfg: Dict[str, Any], leds: NeoPixelController) -> bytes:
                 )
             else:
                 cmd.extend(["--ev", str(base_ev)])
+            awb_mode_name = str(cfg.get("awb_mode", "indoor")).strip().lower()
+            valid_cli_awb = {
+                "auto",
+                "incandescent",
+                "tungsten",
+                "fluorescent",
+                "indoor",
+                "daylight",
+                "cloudy",
+            }
+            if awb_mode_name in valid_cli_awb:
+                cmd.extend(["--awb", awb_mode_name])
             res = subprocess.run(cmd, capture_output=True, check=True, timeout=12)
             return res.stdout
     finally:
@@ -509,6 +521,21 @@ def _read_managed_schedule_interval(sched_path: Path) -> Optional[int]:
     return int(match.group(1)) if match else None
 
 
+def _alarm_max_future_days(wittypi_dir: Optional[Path]) -> Optional[float]:
+    if wittypi_dir is None:
+        return 7.0
+    sched_path = wittypi_dir / "schedule.wpi"
+    if not sched_path.exists():
+        return 7.0
+    text = sched_path.read_text(errors="ignore")
+    if "Managed by AquaTrack" not in text and "AquaTrack" not in text:
+        return None  # Respect custom schedules (e.g. weekly/monthly)
+    sched_min = _read_managed_schedule_interval(sched_path)
+    if sched_min is None:
+        return 7.0
+    return max(2.0, (sched_min / 1440.0) * 2.5)
+
+
 def wait_for_wittypi_alarm_ready(
     max_wait_s: float = 12.0, self_heal: bool = True
 ) -> None:
@@ -523,6 +550,7 @@ def wait_for_wittypi_alarm_ready(
     if wittypi_dir is None:
         return
 
+    max_days = _alarm_max_future_days(wittypi_dir)
     deadline = time.monotonic() + max_wait_s
     while time.monotonic() < deadline:
         script_running = False
@@ -536,7 +564,11 @@ def wait_for_wittypi_alarm_ready(
         except Exception:
             script_running = False
 
-        alarm_armed = is_wittypi_startup_alarm_set(require_future=True) if self_heal else None
+        alarm_armed = (
+            is_wittypi_startup_alarm_set(require_future=True, max_future_days=max_days)
+            if self_heal
+            else None
+        )
         if not script_running and alarm_armed is not False:
             return
 
@@ -552,7 +584,7 @@ def wait_for_wittypi_alarm_ready(
     sched_path = wittypi_dir / "schedule.wpi"
     if (
         self_heal
-        and is_wittypi_startup_alarm_set(require_future=True) is False
+        and is_wittypi_startup_alarm_set(require_future=True, max_future_days=max_days) is False
         and run_script.exists()
         and sched_path.exists()
     ):
@@ -628,7 +660,23 @@ def sync_wittypi_schedule_if_changed(old_wake_min: Any, new_wake_min: Any) -> bo
     )
     try:
         wait_for_wittypi_alarm_ready(max_wait_s=5.0, self_heal=False)
-        sched_path.write_text(content)
+        fd, tmp_name = tempfile.mkstemp(
+            dir=str(wittypi_dir),
+            prefix=".schedule.",
+            suffix=".tmp",
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(content)
+                handle.flush()
+            os.chmod(tmp_name, 0o644)
+            os.replace(tmp_name, sched_path)
+        except Exception:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
         res = subprocess.run(
             ["/bin/bash", str(run_script)], cwd=str(wittypi_dir), timeout=12, check=False
         )
@@ -684,12 +732,15 @@ def run_preview_loop(
                 remote_cfg = resp.get("edge_config")
                 if isinstance(remote_cfg, dict):
                     old_wake = cfg.get("wake_interval_minutes")
+                    before = {k: cfg.get(k) for k in remote_cfg}
                     cfg.update(remote_cfg)
                     if not sync_wittypi_schedule_if_changed(
                         old_wake, remote_cfg.get("wake_interval_minutes")
                     ):
                         cfg["wake_interval_minutes"] = old_wake
-                    save_edge_config(cfg, persist_api_key=api_key_override is not None)
+                    after = {k: cfg.get(k) for k in remote_cfg}
+                    if after != before:
+                        save_edge_config(cfg, persist_api_key=api_key_override is not None)
                 logger.info("Uploaded focus preview frame (%d bytes)", len(jpeg_data))
             except KeyboardInterrupt:
                 raise
@@ -722,7 +773,9 @@ def run_self_test(
 
     battery = read_battery_status()
     fw_str = f"0x{battery.firmware_id:02X}" if battery.firmware_id is not None else "n/a"
-    alarm_armed = is_wittypi_startup_alarm_set(require_future=True)
+    alarm_armed = is_wittypi_startup_alarm_set(
+        require_future=True, max_future_days=_alarm_max_future_days(wittypi_dir)
+    )
     print(
         f"Witty Pi I2C     : source={battery.source}, fw={fw_str}, "
         f"V={battery.voltage}V, pct={battery.percent}%, mode={battery.power_mode}, "

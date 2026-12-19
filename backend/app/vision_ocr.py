@@ -223,8 +223,10 @@ def reconcile_meter_reading(
             )
             return adjusted
 
-    # Case 3: Minor pointer jitter (< 0.08 m³ backwards) — enforce physical monotonicity
-    if prev > candidate and (prev - candidate) <= 0.08:
+    # Case 3: Minor pointer jitter (<= 25 L backwards) — enforce physical monotonicity.
+    # Anything larger (> 25 L) flows through CV fusion, Pass-2 verification, and quarantine
+    # instead of being silently clamped to the previous reading.
+    if prev > candidate and (prev - candidate) <= 0.025:
         logger.info(
             "Clamped minor pointer jitter to maintain monotonicity: %.3f -> %.3f",
             candidate,
@@ -256,7 +258,7 @@ def validate_reading_plausibility(
 
     delta = round(reading_m3 - previous_reading_m3, 3)
 
-    # 1. Impossible backward jump (> 80L backwards that wasn't a rollover)
+    # 1. Impossible backward jump (> 25 L backwards that wasn't a rollover)
     if delta < -0.001:
         return PlausibilityResult(
             False,
@@ -395,6 +397,8 @@ def fuse_ocr_with_cv(
                     ocr_result.reading_m3,
                     candidate.reading_m3,
                 )
+                if candidate.confidence == "high":
+                    candidate.confidence = "medium"
                 return candidate, cv_result.to_summary_dict("cv_override_locked_pass2"), None
 
         return ocr_result, cv_result.to_summary_dict("cv_llm_disagreed_pass2"), None
@@ -494,21 +498,56 @@ def _extract_json_object(raw_text: str) -> Dict[str, Any]:
     raise ValueError(f"No JSON object found in LLM response: {raw_text!r}")
 
 
+_STRICT_INT_STR_RE = re.compile(r"^\s*\d+\s*$")
+
+
+def _parse_strict_int(value: Any, field_name: str) -> int:
+    """Parses a JSON integer strictly, rejecting booleans and floats (no silent truncation)."""
+    if isinstance(value, bool):
+        raise ValueError(f"Invalid boolean value for {field_name}: {value!r}")
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and _STRICT_INT_STR_RE.match(value):
+        return int(value.strip())
+    raise ValueError(f"Expected integer for {field_name}, got {value!r}")
+
+
 def parse_llm_json_response(
     raw_text: str, previous_reading_m3: Optional[float] = None
 ) -> OCRReadingResult:
     payload = _extract_json_object(raw_text)
-    digital_m3 = int(payload["digital_m3"])
-    pointer_01 = int(payload["pointer_01"])
-    pointer_001 = int(payload.get("pointer_001", 0))
-    raw_p0001 = payload.get("pointer_0001")
-    parsed_p0001: Optional[int] = None if raw_p0001 is None else int(raw_p0001)
     confidence = str(payload.get("confidence", "high")).strip().lower()
     if confidence not in ("high", "medium", "low", "unreadable"):
         confidence = "medium"
 
     visual_notes_raw = payload.get("visual_notes")
     visual_notes = str(visual_notes_raw).strip() if visual_notes_raw else None
+
+    if confidence == "unreadable" and any(
+        payload.get(k) is None for k in ("digital_m3", "pointer_01", "pointer_001")
+    ):
+        fallback_val = float(previous_reading_m3) if previous_reading_m3 is not None else 0.0
+        fb_dig, fb_p01, fb_p001, fb_p0001 = decompose_reading_m3(fallback_val)
+        return OCRReadingResult(
+            digital_m3=fb_dig,
+            pointer_01=fb_p01,
+            pointer_001=fb_p001,
+            reading_m3=round(fallback_val, 3),
+            confidence="unreadable",
+            raw_response=raw_text,
+            pointer_0001=fb_p0001,
+            visual_notes=visual_notes,
+        )
+
+    digital_m3 = _parse_strict_int(payload.get("digital_m3"), "digital_m3")
+    pointer_01 = _parse_strict_int(payload.get("pointer_01"), "pointer_01")
+    raw_p001 = payload.get("pointer_001", 0)
+    pointer_001 = _parse_strict_int(raw_p001, "pointer_001")
+    raw_p0001 = payload.get("pointer_0001")
+    parsed_p0001: Optional[int] = (
+        None if raw_p0001 is None else _parse_strict_int(raw_p0001, "pointer_0001")
+    )
+
     dial_01_pos = _parse_optional_dial_pos(payload.get("dial_01_pos"))
     dial_001_pos = _parse_optional_dial_pos(payload.get("dial_001_pos"))
     dial_0001_pos = _parse_optional_dial_pos(payload.get("dial_0001_pos"))
@@ -732,6 +771,22 @@ class VisionOCRClient:
             raise RuntimeError(f"Vision LLM request failed: {last_exc}")
 
         data = await asyncio.to_thread(_do_post)
+        usage = data.get("usage")
+        if isinstance(usage, dict):
+            comp_details = usage.get("completion_tokens_details")
+            reasoning_toks = (
+                comp_details.get("reasoning_tokens")
+                if isinstance(comp_details, dict)
+                else None
+            )
+            logger.info(
+                "Vision LLM usage (%s): prompt=%s completion=%s reasoning=%s total=%s",
+                self.settings.llm_model,
+                usage.get("prompt_tokens"),
+                usage.get("completion_tokens"),
+                reasoning_toks,
+                usage.get("total_tokens"),
+            )
         try:
             choice = data["choices"][0]
             content = choice["message"].get("content")
