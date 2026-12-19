@@ -221,6 +221,7 @@ template:
         unit_of_measurement: "PLN"
         device_class: monetary
         state_class: total
+        last_reset: "{{ state_attr('sensor.aquatrack_water_bill_usage', 'last_reset') }}"
         icon: mdi:cash-multiple
         availability: >-
           {{ states('sensor.aquatrack_water_bill_usage') not in ['unknown', 'unavailable', 'none'] }}
@@ -234,7 +235,6 @@ template:
             {{ (r if r > 0 else 7.18) | round(2) }}
           usage_m3: "{{ (states('sensor.aquatrack_water_bill_usage') | float(0)) | round(3) }}"
           usage_liters: "{{ ((states('sensor.aquatrack_water_bill_usage') | float(0)) * 1000) | round(0) | int }}"
-          last_reset: "{{ state_attr('sensor.aquatrack_water_bill_usage', 'last_reset') }}"
 
       - name: "AquaTrack Water Daily Cost"
         unique_id: aquatrack_water_daily_cost

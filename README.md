@@ -141,7 +141,7 @@ sudo ~/aqua_track/water_meter_reader/aqua_env/bin/python ~/aqua_track/water_mete
    - ~15–20 s after halt, **all Pi & Witty Pi LEDs must turn completely dark** (5V boost rail cut).
    - On the next scheduled wake (default 3h; or temporarily set `wake_interval_minutes=10` in `/setup` to test quickly, then restore `180`), confirm in Home Assistant that `sensor.aquatrack_power_mode` flips to **`battery`**, `sensor.aquatrack_battery_level` shows `%`, the reading updates, and the Pi halts + cuts 5V ~30–40 s later.
 
-> **Re-entering Maintenance Mode Later:** Create an empty file named `aquatrack_maintenance` on the microSD boot partition (`/boot/firmware/aquatrack_maintenance`), OR right after waking run `touch /tmp/aquatrack_maintenance && sudo shutdown -c`.
+> **Re-entering Maintenance Mode Later (microSD card preferred):** Halt the Pi (all LEDs dark), move the microSD card to your computer, create an empty `aquatrack_maintenance` file at the root of the `bootfs` partition (`/boot/firmware/aquatrack_maintenance`), eject and reinsert it, then short-tap the Witty Pi button to boot (USB-C alone does not auto-boot because `REG 22 = 0`). Placing the flag on the SD card avoids racing `capture_and_push.py`, which checks maintenance flags once at startup. See full steps (including Witty Pi reset tip) in [water_meter_reader/README.md](water_meter_reader/README.md#entering--exiting-maintenance-mode).
 
 ### Step 5: Connect Home Assistant
 Follow [home_assistant/README.md](home_assistant/README.md):

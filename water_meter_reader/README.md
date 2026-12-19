@@ -91,7 +91,7 @@ chmod +x led.py capture_and_push.py scripts/*.sh
 sudo reboot
 ```
 
-After rebooting (re-create `/tmp/aquatrack_maintenance` right away if `aquatrack-oneshot.service` is already enabled):
+After rebooting (create `/boot/firmware/aquatrack_maintenance` before rebooting if `aquatrack-oneshot.service` is already enabled — see [Entering & Exiting Maintenance Mode](#entering--exiting-maintenance-mode)):
 
 ```bash
 touch /tmp/aquatrack_maintenance
@@ -168,7 +168,43 @@ Check `http://<DOCKER_HOST_IP>:8080/setup` to confirm the upright `1024×1024` p
    - ~15–20 s after `shutdown -h now`, **all LEDs on Pi & Witty Pi must go dark** (Witty Pi cut the 5V rail).
    - On the next RTC wake, confirm Home Assistant shows `sensor.aquatrack_power_mode = battery`, a live `sensor.aquatrack_battery_level` (`%`), and an updated meter reading — followed by clean halt ~30–40 s later.
 
-> **Maintenance Mode Tip**: To SSH into the Pi later without it shutting down after ~30 seconds, either create an empty file named `aquatrack_maintenance` on the SD card boot partition (`/boot/firmware/aquatrack_maintenance`) or run `touch /tmp/aquatrack_maintenance && sudo shutdown -c` immediately after boot.
+---
+
+## Entering & Exiting Maintenance Mode
+
+When `aquatrack-oneshot.service` is enabled on a production Pi, **`capture_and_push.py` evaluates maintenance flags once at startup** and then calls `sudo shutdown -h now` after the capture finishes (~25–30 s). Because of that, **creating `/tmp/aquatrack_maintenance` over SSH after boot can race startup and fail to stop shutdown** — removing the microSD card and placing the flag on the boot partition is the **preferred, reliable procedure**.
+
+### Entering Maintenance Mode (Preferred: microSD Card)
+
+1. Confirm the Pi is halted (**all LEDs on Pi & Witty Pi dark**). Unplug USB-C from Witty Pi before pulling the card.
+2. Insert the microSD card into your computer and locate the boot partition (usually `bootfs` on macOS, mounted at `/boot/firmware` on Raspberry Pi OS Bookworm/Trixie or `/boot` on older releases).
+3. Create an empty file named `aquatrack_maintenance` (no file extension) at the root of the boot partition and eject safely:
+   - **macOS:**
+     ```bash
+     ls /Volumes
+     touch /Volumes/bootfs/aquatrack_maintenance
+     diskutil eject /Volumes/bootfs
+     ```
+     *(Replace `bootfs` if your volume has a different name.)*
+   - **Linux / Windows:** Create an empty `aquatrack_maintenance` file at the top level of `bootfs` and safely eject.
+4. Reinsert the microSD card into the Pi Zero 2 W.
+5. **Power on via Witty Pi 4 L3V7** *(do not plug USB power directly into the Pi Zero 2 W while Witty Pi is attached)*:
+   - Because `REG 22 = 0` disables USB-C auto-boot, plugging USB-C into Witty Pi only charges the battery. Give the **Witty Pi push button a short tap** to wake the Pi.
+   - If the Witty Pi button does not wake the Pi (MCU latched or weak USB-C supply), unplug **both USB-C and the LiPo JST-PH 2.0 connector** for ~30 s, reconnect (LiPo and/or a 5V/2A+ USB-C PSU into Witty Pi), and tap the button again.
+6. SSH into the Pi normally — `/boot/firmware/aquatrack_maintenance` persists across reboots, so both `capture_and_push.py` and systemd `ExecStopPost` stay idle until you remove it.
+
+> **Why `/tmp/aquatrack_maintenance` is secondary:** It is only safe for bench runs where `aquatrack-oneshot.service` is not running yet (or inside a boot already held open by `/boot/firmware/aquatrack_maintenance`, which is how `setup_rpi.sh` uses it). It is wiped on reboot and is **not** guaranteed to stop an already-started `capture_and_push.py` run.
+
+### Exiting Maintenance Mode (Returning to Autonomous Battery Sleep)
+
+1. If the LiPo was unplugged during maintenance/reset, run `sudo shutdown -h now` (leave the boot flag in place), wait for all LEDs to go dark, reconnect the LiPo, unplug USB-C, and tap the Witty Pi button to boot once on battery.
+2. Confirm `--self-test` prints `fw=0x37`, **`mode=battery`**, valid LiPo `V` & `%`, and **`ALARM1_armed=True`**.
+3. Remove **all** maintenance flags and power off cleanly:
+   ```bash
+   sudo rm -f /tmp/aquatrack_maintenance /boot/firmware/aquatrack_maintenance /boot/aquatrack_maintenance
+   sudo shutdown -h now
+   ```
+4. Confirm all LEDs on the Pi & Witty Pi turn completely dark ~15–20 s later.
 
 ---
 
