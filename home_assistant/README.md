@@ -2,6 +2,8 @@
 
 Drop-in Home Assistant package, utility meters, alert automations, custom Lovelace cards, and a dedicated Water dashboard tab for AquaTrack.
 
+![AquaTrack Home Assistant Water dashboard](../docs/images/ha-dashboard.jpg)
+
 ## Files
 
 | File | Purpose |

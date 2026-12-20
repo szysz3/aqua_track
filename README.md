@@ -2,6 +2,8 @@
 
 Battery-powered optical water meter reader for Home Assistant, built for a **Sensus 820** mechanical meter in an unpowered garage. A Raspberry Pi Zero 2 W wakes on an RTC schedule, illuminates the dial with an anti-glare LED subset, captures a photo, and uploads it with battery telemetry to a Dockerized FastAPI backend that combines deterministic Pillow pointer detection with a Vision LLM to read the meter to **1 L (`0.001 m³`)** precision.
 
+![AquaTrack Home Assistant Water dashboard showing meter reading, billing, battery telemetry, and processed Sensus 820 OCR capture](docs/images/ha-dashboard.jpg)
+
 ## Scope and Compatibility
 
 - **Target meter**: Sensus 820 (`84.8 mm` barrel OD, 5-digit `m³` roller + `x0,1`, `x0,01`, `x0,001` red analog sub-dials).
@@ -126,4 +128,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for full CI validation steps and reposito
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+GNU General Public License v3.0 (GPL-3.0) — see [LICENSE](LICENSE).
