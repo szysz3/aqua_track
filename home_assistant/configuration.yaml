@@ -1,5 +1,5 @@
 # ============================================================================
-# AquaTrack — Home Assistant Integration Package (Liquid Glass Edition)
+# AquaTrack — Home Assistant Integration Package
 # ============================================================================
 # Exposes Sensus 820 optical water meter telemetry, streamlined water billing
 # (daily + manual-reset billing cycle since last payment; default 7.18 PLN/m³

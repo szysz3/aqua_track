@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Production WS2812B / NeoPixel ring driver for Raspberry Pi Zero 2 W (GPIO 18 / PWM0).
+WS2812B / NeoPixel ring driver for Raspberry Pi Zero 2 W (GPIO 18 / PWM0).
 
 Drives `rpi_ws281x.PixelStrip` directly via the BCM2835/BCM2710 PWM0/DMA controller.
 Requirements on Pi Zero 2 W:

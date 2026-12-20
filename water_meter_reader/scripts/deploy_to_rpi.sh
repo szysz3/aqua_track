@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# AquaTrack — True 1-Click Remote Raspberry Pi Provisioning (from Mac / Docker Host)
+# AquaTrack — Remote Raspberry Pi Provisioning (from Mac / Docker Host)
 #
 # Runs from your Mac or Linux Docker host over SSH:
 #   1. Auto-detects this host's LAN IP, AQUATRACK_PORT, and optional AQUATRACK_API_KEY
 #      from backend/.env (all overrideable via CLI flags)
 #   2. Streams `water_meter_reader/` to the Raspberry Pi via tar-over-SSH
-#      (no git clone or rsync required on a fresh Raspberry Pi OS Lite image!)
+#      (no git clone or rsync required on a fresh Raspberry Pi OS Lite image)
 #   3. Runs `scripts/setup_rpi.sh` on the Pi (apt, Witty Pi 4, venv, overlays)
 #   4. If boot overlays changed (I2C / UART TXD / audio=off / Witty Pi), automatically
 #      reboots the Pi, waits for SSH to come back, and finishes Witty Pi setup,
@@ -42,7 +42,7 @@ err()  { printf "${C_RED}[FAIL]${C_RESET} %s\n" "$*" >&2; }
 
 usage() {
   cat << 'EOF'
-AquaTrack — 1-Click Remote Raspberry Pi Deploy & Setup (over SSH)
+AquaTrack — Remote Raspberry Pi Deploy & Setup (over SSH)
 
 Usage:
   ./water_meter_reader/scripts/deploy_to_rpi.sh <user>@<pi_host> [options]
@@ -301,7 +301,7 @@ run_ssh_tty() {
   fi
 }
 
-printf "${C_BOLD}=== AquaTrack 1-Click Remote Raspberry Pi Deploy ===${C_RESET}\n"
+printf "${C_BOLD}=== AquaTrack Remote Raspberry Pi Deploy ===${C_RESET}\n"
 info "Target Pi        : ${TARGET}${SSH_PORT:+ (SSH port ${SSH_PORT})}"
 info "Backend Ingest   : ${BACKEND_URL}"
 info "Backend API Auth : $([ -n "${API_KEY}" ] && echo "configured (auto-loaded from backend/.env)" || echo "none (open LAN)")"
@@ -362,7 +362,7 @@ if [ -n "${API_KEY}" ]; then
 fi
 
 # 4. Pass 1: Provision OS packages, Witty Pi 4, venv, and boot overlays
-info "Running 1-click setup on ${TARGET}..."
+info "Running setup_rpi.sh on ${TARGET}..."
 PASS1_RC=0
 run_ssh_tty "$(shell_quote "${REMOTE_EDGE_DIR}/scripts/setup_rpi.sh") ${REMOTE_SETUP_ARGS}${PASS1_EXTRA}" || PASS1_RC=$?
 if [ "${PASS1_RC}" -eq 0 ] || [ "${PASS1_RC}" -eq "${REBOOT_EXIT_CODE}" ]; then
@@ -370,7 +370,7 @@ if [ "${PASS1_RC}" -eq 0 ] || [ "${PASS1_RC}" -eq "${REBOOT_EXIT_CODE}" ]; then
 fi
 
 if [ "${PASS1_RC}" -eq 0 ]; then
-  ok "Remote Raspberry Pi provisioning & hardware self-test complete!"
+  ok "Remote Raspberry Pi provisioning and hardware self-test complete."
   exit 0
 fi
 
@@ -437,4 +437,4 @@ ok "${TARGET} is back online! Finishing Witty Pi setup, LED test & backend self-
 
 # 6. Pass 2 (post-reboot): finish hardware configuration & full verification
 run_ssh_tty "$(shell_quote "${REMOTE_EDGE_DIR}/scripts/setup_rpi.sh") ${REMOTE_SETUP_ARGS} --skip-reboot"
-ok "1-Click Raspberry Pi setup & verification complete!"
+ok "Raspberry Pi setup and verification complete."

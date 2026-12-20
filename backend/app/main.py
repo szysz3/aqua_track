@@ -200,7 +200,7 @@ def create_app(
     app = FastAPI(
         title="AquaTrack Home Assistant Backend",
         version=APP_VERSION,
-        description="Production water meter OCR, outlier protection & Witty Pi 4 L3V7 telemetry backend for Home Assistant.",
+        description="Water meter OCR, plausibility validation, and Witty Pi 4 L3V7 telemetry backend for Home Assistant.",
     )
     app.state.settings = cfg
     app.state.db = db

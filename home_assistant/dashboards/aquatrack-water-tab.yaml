@@ -1,11 +1,11 @@
 # ============================================================================
-# AquaTrack — Dedicated Water Meter Tab (Liquid Glass Dashboard View)
+# AquaTrack — Dedicated Water Meter Tab
 # ============================================================================
 # How to add / update this tab in your dashboard:
 #   1. Open your Dashboard -> Edit (pencil) -> (⋮) Raw configuration editor
 #   2. Replace an existing `path: water` view or paste under `views:`
 #      (keeping 2 leading spaces before `-`).
-#   3. Save!
+#   3. Save.
 #
 # Tariff (`input_number.aquatrack_water_tariff`) is managed in HA Settings ->
 # Devices & Services -> Helpers (not on the dashboard).

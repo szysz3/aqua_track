@@ -1,31 +1,31 @@
 // ============================================================================
-// AquaTrack V2.3 — Production-Ready Compact 3-Tier Mount (Sensus 820)
+// AquaTrack — Compact 3-Tier Mount for Sensus 820 Water Meter
 // ============================================================================
-// Glove-fit Option A enclosure (142 x 75 x 64.7 mm) — 100% enclosed 6-sided
-// battery, zero rattle, 4x M2 LED ring mounts, zero-glue snap-in diffuser,
+// Compact enclosure (142 x 75 x 63.9 mm peak; 150 x 83 mm across 4x M3 ears):
+// enclosed 6-sided battery bay, 4x M2 LED ring mounts, snap-in diffuser ring,
 // edge-on vertical Pi Zero 2 W + 12 mm GPIO extender + Witty Pi 4 L3V7 carrier
-// with generous female DuPont wire room, tool-less wire-free cover, and
-// straight-in +Z Witty Pi 4 L3V7 USB-C charging access!
+// with female DuPont clearance, 4-sided thumbscrew cover, and exposed rear
+// (+Z) Witty Pi 4 L3V7 USB-C charging port.
 //
-// Key design highlights:
+// Design overview:
 //   1. Sensus 820 Shroud Tube (Plate 1):
 //      -> 85.8 mm ID slip-fit collar, 10:30 catch tab relief, 12 o'clock lid slot,
 //         6 o'clock M3 cinch clamp, 66 mm optical cone, 4x M3 rear hex traps.
 //      -> 69.2 mm OD / 53.2 mm ID recessed pocket for WCMCU-2812B-16 (68 x 54 mm)
 //         with 4x radially slotted M2 holes & matching slotted rear M2 hex traps
-//         on the true rectangular 3/5/3/5-LED pattern (±56.25°/±123.75° -> 36.0 x
+//         on the rectangular 3/5/3/5-LED pattern (±56.25°/±123.75° -> 36.0 x
 //         53.9 mm centers on 64.85 mm BCD), Ø5 mm screw-head reliefs, 6x14 mm wire
 //         slot at 0°, 4x Ø5.6x2.8 mm HQ M2.5 head recesses, and 4x diffuser nubs.
 //   2. Compact 3-Tier Low-Rim Electronics Box (142 x 75 x 34.0 mm; 150 x 83 mm
 //      across 4x radial M3 lid ears):
-//      -> Tier 1 (Z = 2.6..12.5 mm): HQ Camera V1.0 (full 2.6 mm solid floor!).
-//      -> Tier 2 (Z = 12.5..24.7 mm): Snug, 100% ENCLOSED 10,000 mAh LiPo bay
-//         (115.5 x 64.4 x 12.2 mm for ~113-114 x 62-63 x 11 mm LiPo — zero rattle).
+//      -> Tier 1 (Z = 2.6..12.5 mm): HQ Camera V1.0 on 2.6 mm solid floor.
+//      -> Tier 2 (Z = 12.5..24.7 mm): Enclosed 10,000 mAh LiPo bay
+//         (115.5 x 64.4 x 12.2 mm for ~113-114 x 62-63 x 11 mm LiPo).
 //      -> Stepped telescoping overlap rim (Z = 24.7..34.0 mm) with 4x reinforced
 //         radial M3 thumbscrew bosses at 12, 6, 3 & 9 o'clock (2.0 mm outer / 1.5 mm inner).
-//   3. Edge-On Vertical Pi Carrier Plate (Z = 24.7..59.0 mm; 0% supports!):
-//      -> 2.8 mm flat deck tilts effortlessly under the -X 45° wedge-lock (36 mm
-//         center tongue, 2.25 mm shelf, +0.42 mm tilt clearance) and bolts at +X
+//   3. Edge-On Vertical Pi Carrier Plate (Z = 24.7..59.0 mm; 0% supports):
+//      -> 2.8 mm flat deck tilts under the -X 45° wedge-lock (36 mm center
+//         tongue, 2.25 mm shelf, +0.42 mm tilt clearance) and bolts at +X
 //         with 2x M3.
 //      -> Vertical L-bracket wall at Y = -28.75..-25.95 mm (4.0 mm clear of -Y
 //         rim & 6 o'clock radial M3x12 thumbscrew) with 4x horizontal 3.2 mm M2
@@ -35,27 +35,25 @@
 //         (GPIO edge DOWN at Z = 29.0 mm, USB-C edge UP at Z = 59.0..60.5 mm):
 //           * 30.0 mm board+extender+pin stack spans Y = -22.75..+7.25 mm
 //           * 45.0 mm bent female DuPont wires span Y = -22.75..+22.25 mm
-//             -> +10.5 mm spare margin inside rim (+13.05 mm inside lid)!
-//           * Witty Pi USB-C + charge LEDs face straight out (+Z), +26.5 mm above rim!
-//           * Witty Pi white JST-PH 2.0 exits +X directly toward the +X chute!
-//           * 2x 1.5 mm flat Witty Pi corner landing pads absorb USB-C push forces!
-//   4. Compact 0%-Support 2-Piece Snap-Together Stepped Cover (2A-Stepped
-//      Option A: lid_base_frame + lid_pi_hood + optional usbc_dust_plug,
-//      Z = 24.7..63.9 mm):
-//      -> Cuts lid volume by ~40% vs V2.3 full-height bucket with 0% SUPPORTS!
-//      -> Piece A (lid_base_frame): low 14.0 mm base rim & 4x radial M3 ears
-//         (12, 6, 3 & 9 o'clock) with a 45° chamfered seating window (0% supports!).
-//      -> Piece B (lid_pi_hood): slim 95.5 x 38.5 mm Pi/Witty/CSI ridge + sleek
-//         45° left DuPont ramp + 45° perimeter seating collar + 6x integral
-//         cantilever snap-fit clips (prints flat upside-down, 0% supports!).
-//      -> Exposes slim rear (+Z) USB-C port (17.5 x 6.8 mm, verified against UUGear
+//             -> +10.5 mm spare margin inside rim (+13.05 mm inside lid)
+//           * Witty Pi USB-C + charge LEDs face straight out (+Z), +26.5 mm above rim
+//           * Witty Pi white JST-PH 2.0 exits +X directly toward the +X chute
+//           * 2x 1.5 mm flat Witty Pi corner landing pads absorb USB-C push forces
+//   4. 2-Piece Snap-Together Stepped Cover (lid_base_frame + lid_pi_hood +
+//      optional usbc_dust_plug, Z = 24.7..63.9 mm, 0% supports):
+//      -> Piece A (lid_base_frame): 14.0 mm base rim & 4x radial M3 ears
+//         (12, 6, 3 & 9 o'clock) with a 45° chamfered seating window.
+//      -> Piece B (lid_pi_hood): 95.5 x 38.5 mm Pi/Witty/CSI ridge + 45° left
+//         DuPont ramp + 45° perimeter seating collar + 6x integral cantilever
+//         snap-fit clips (prints flat upside-down, 0% supports).
+//      -> Exposes rear (+Z) USB-C port (17.5 x 6.8 mm, verified against UUGear
 //         WittyPi4L3V7.step), -X button access slot, passive TP4056 chimney vents
-//         (which also reveal Blue/Green charge LEDs), and optional usbc_dust_plug.
+//         (also revealing Blue/Green charge LEDs), and optional usbc_dust_plug.
 //
-// Support-Free Build Plates (0% supports on EVERY plate; fits 180 x 180 mm+):
+// Support-Free Build Plates (0% supports on all plates; fits 180 x 180 mm+):
 //   - Plate 1  (Matte Black):   shroud_tube
 //   - Plate 2  (PETG/PLA):      electronics_box + pi_carrier_plate + 5x thumbscrew_knob
-//   - Plate 2B (PETG/PLA):      lid_base_frame + lid_pi_hood + usbc_dust_plug (150 x 157 mm!)
+//   - Plate 2B (PETG/PLA):      lid_base_frame + lid_pi_hood + usbc_dust_plug (150 x 157 mm)
 //   - Plate 3  (White/Natural): diffuser_ring (0.6 mm snap-in)
 // ============================================================================
 
@@ -104,7 +102,7 @@ box_outer_y = 75.0;
 //   0.0..2.6   solid floor
 //   2.6..12.5  Tier 1: HQ Camera on 4.5 mm standoffs (PCB top 8.7, CSI ~11.0 -> 1.5 mm clear!)
 //   12.5..24.7 Tier 2: Snug 12.2 mm bay for ~11 mm thick 10,000 mAh LiPo (+1.2 mm safe swell room!)
-//   24.7..34.0 Stepped telescoping overlap rim (9.3 mm tall) + 2x radial M3 lid bosses (Z = 29.8)
+//   24.7..34.0 Stepped telescoping overlap rim (9.3 mm tall) + 4x radial M3 lid bosses (Z = 29.8)
 batt_floor_z = 12.5;
 carrier_z = 24.7;          // Outer shoulder height where lid skirt seats & pi_carrier_plate rests
 box_rim_z = 34.0;          // Top of stepped overlap rim (stays +8.8 mm BELOW Witty Pi PCB!)

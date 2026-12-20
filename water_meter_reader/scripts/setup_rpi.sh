@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AquaTrack Raspberry Pi Zero 2 W — 1-Click Provisioning & Hardware Self-Test
+# AquaTrack Raspberry Pi Zero 2 W — Provisioning & Hardware Self-Test
 #
 # Idempotent single-command setup script to run directly on the Raspberry Pi Zero 2 W
 # (or invoked automatically over SSH by `deploy_to_rpi.sh`).
@@ -94,7 +94,7 @@ NON_INTERACTIVE="false"
 
 usage() {
   cat << 'EOF'
-AquaTrack Raspberry Pi Zero 2 W — 1-Click Setup & Verification
+AquaTrack Raspberry Pi Zero 2 W — Setup & Verification
 
 Usage:
   ./scripts/setup_rpi.sh [options]
@@ -332,7 +332,7 @@ cleanup_temp_files() {
 }
 trap cleanup_temp_files EXIT
 
-printf "${C_BOLD}=== AquaTrack Raspberry Pi Zero 2 W — 1-Click Setup ===${C_RESET}\n"
+printf "${C_BOLD}=== AquaTrack Raspberry Pi Zero 2 W — Setup ===${C_RESET}\n"
 
 # 0. Immediately enable maintenance mode so nothing shuts down while provisioning
 touch /tmp/aquatrack_maintenance
@@ -714,7 +714,7 @@ cat << EOF
 
     3) Go autonomous (only after focusing & setting baseline in /setup):
        sudo ${EDGE_DIR}/scripts/install_service.sh --backend-url ${BACKEND_URL}
-       rm -f /tmp/aquatrack_maintenance && sudo shutdown -h now
+       sudo rm -f /tmp/aquatrack_maintenance /boot/firmware/aquatrack_maintenance /boot/aquatrack_maintenance && sudo shutdown -h now
 ======================================================================
 EOF
 

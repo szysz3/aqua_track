@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AquaTrack Backend — 1-Click Setup, Build & Health Verification
+# AquaTrack Backend — Automated Setup, Build & Health Verification
 #
 # Runs on your Docker host (macOS or Linux):
 #   1. Ensures backend/.env exists (prompts ONLY for missing/placeholder credentials
@@ -8,7 +8,7 @@
 #   3. Builds & starts `aquatrack-backend` (`docker compose up -d --build`)
 #   4. Polls /health until ready and verifies Vision LLM configuration
 #   5. Optionally sets initial manual meter baseline (`--baseline <m3>`)
-#   6. Prints Setup UI URL and the exact 1-click command to provision your Raspberry Pi
+#   6. Prints Setup UI URL and the remote Raspberry Pi provisioning command
 #
 # Usage:
 #   ./backend/scripts/setup.sh
@@ -53,7 +53,7 @@ err()  { printf "${C_RED}[FAIL]${C_RESET} %s\n" "$*" >&2; }
 
 usage() {
   cat << 'EOF'
-AquaTrack Backend — 1-Click Setup Script
+AquaTrack Backend — Setup Script
 
 Usage:
   ./backend/scripts/setup.sh [options]
@@ -305,7 +305,7 @@ port_in_use_by_other() {
   return 1
 }
 
-printf "${C_BOLD}=== AquaTrack Backend 1-Click Setup ===${C_RESET}\n"
+printf "${C_BOLD}=== AquaTrack Backend Setup ===${C_RESET}\n"
 
 # 1. Prerequisites
 if ! command -v docker >/dev/null 2>&1; then
@@ -515,7 +515,7 @@ if [ -n "${ARG_BASELINE}" ]; then
   ok "Baseline reading saved (${ARG_BASELINE} m3)"
 fi
 
-# 7. Summary & next 1-click Pi command
+# 7. Summary & next Pi provisioning command
 LAN_IP="$(detect_lan_ip)"
 INGEST_URL="http://${LAN_IP}:${CUR_PORT}/api/meter/ingest"
 SETUP_URL="http://${LAN_IP}:${CUR_PORT}/setup"
@@ -531,7 +531,7 @@ cat << EOF
   Home Assistant   : ${HA_URL}
   Config File      : ${ENV_FILE}
 
-  Next — 1-Click Raspberry Pi Provisioning (run from this machine):
+  Next — Remote Raspberry Pi Provisioning (run from this machine):
     ${REPO_ROOT}/water_meter_reader/scripts/deploy_to_rpi.sh <pi_user>@<pi_ip_or_hostname>
 
   Or directly on the Raspberry Pi:

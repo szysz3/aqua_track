@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Robust One-Shot Battery Capture & Push Client for Raspberry Pi Zero 2 W +
+One-Shot Battery Capture & Push Client for Raspberry Pi Zero 2 W +
 Raspberry Pi HQ Camera + 16-LED NeoPixel Ring + Witty Pi 4 L3V7.
 
 Key reliability & dark-garage accuracy guarantees:
@@ -926,7 +926,7 @@ def main() -> None:
     parser.add_argument(
         "--configure-wittypi",
         action="store_true",
-        help="Apply ultra-low-power register settings to Witty Pi 4 L3V7 over I2C and exit",
+        help="Apply low-power register settings to Witty Pi 4 L3V7 over I2C and exit",
     )
     parser.add_argument(
         "--self-test",

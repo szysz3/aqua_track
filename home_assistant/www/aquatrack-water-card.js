@@ -1,10 +1,10 @@
 /**
- * AquaTrack Water Meter Cards — Liquid Glass Lovelace Suite
- * Zero-dependency custom Web Components for Home Assistant (Sensus 820).
- * Frosted Liquid Glass styling with automatic dark/light theme support.
+ * AquaTrack Water Meter Cards — Lovelace Custom Cards
+ * Zero-dependency custom Web Components for Home Assistant (Sensus 820)
+ * with translucent styling and automatic dark/light theme support.
  *
  * Provides two cards from a single module:
- *   - custom:aquatrack-water-card      Animated Liquid Glass hero meter card
+ *   - custom:aquatrack-water-card      Animated hero meter card
  *   - custom:aquatrack-ocr-photo-card  Processed OCR meter photo preview + zoom lightbox
  *
  * Installation:

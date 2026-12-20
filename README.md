@@ -1,250 +1,129 @@
-# AquaTrack 2.3 — Battery-Powered Optical Water Meter Reader for Home Assistant
+# AquaTrack
 
-Production end-to-end optical water meter reading system for a **Sensus 820** meter in a dark garage, powered by a **Raspberry Pi Zero 2 W + Raspberry Pi HQ Camera (Arducam M12 Lens) + 16-LED NeoPixel Ring + UUGear Witty Pi 4 L3V7 + 3.7 V 10,000 mAh LiPo**, a **Dockerized Python/FastAPI backend** with **Hybrid CV + Azure AI Foundry (`gpt-6.1-terra`) Vision OCR** (1 L / `0.001 m³` precision), and a **Home Assistant Liquid Glass** dashboard with billing and leak alerts.
+Battery-powered optical water meter reader for Home Assistant, built for a **Sensus 820** mechanical meter in an unpowered garage. A Raspberry Pi Zero 2 W wakes on an RTC schedule, illuminates the dial with an anti-glare LED subset, captures a photo, and uploads it with battery telemetry to a Dockerized FastAPI backend that combines deterministic Pillow pointer detection with a Vision LLM to read the meter to **1 L (`0.001 m³`)** precision.
 
----
+## Scope and Compatibility
+
+- **Target meter**: Sensus 820 (`84.8 mm` barrel OD, 5-digit `m³` roller + `x0,1`, `x0,01`, `x0,001` red analog sub-dials).
+- **Adapting to another meter**: Requires adjusting the bezel/cone parameters in [sensus820_aquatrack_mount.scad](hardware/3d_models/sensus820_aquatrack_mount.scad), the sub-dial geometry constants in [pointer_cv.py](backend/app/pointer_cv.py), and the prompt in [vision_ocr.py](backend/app/vision_ocr.py).
+- **Vision LLM providers**: Works with any OpenAI-compatible chat/completions vision endpoint (default: Azure AI Foundry `gpt-6.1-terra`; also tested with OpenAI and DashScope Qwen-VL).
+
+## Hardware BOM
+
+| Component | Specification |
+| :--- | :--- |
+| Compute | Raspberry Pi Zero 2 W (with 2×20 male header) |
+| Power & RTC HAT | UUGear Witty Pi 4 L3V7 (`I2C 0x08`, `fw 0x37`, PCF85063A RTC, LM75B temp) |
+| Header extender | 2×20 extra-long gold-pin stacking header (`12 mm` pins) |
+| Battery | 3.7 V 10,000 mAh 1S LiPo (`~113 × 62 × 11 mm`, JST-PH 2.0) |
+| Camera & lens | Raspberry Pi HQ Camera V1.0 (IMX477, tripod mount removed) + Arducam `LN033` (`M23356H09`) `3.56 mm` M12 lens + `150 mm` Pi Zero CSI ribbon |
+| Lighting | 68 mm 16-LED WS2812B NeoPixel ring (`WCMCU-2812B-16`) + 3× female DuPont leads |
+| Enclosure & hardware | 4 support-free 3D-printed plates (`~310–355 g` matte-black + PETG + white filament), M2 / M2.5 / M3 bolts & hex nuts — see [hardware/README.md](hardware/README.md) |
 
 ## Architecture
 
 ```text
-Dark Garage (Witty Pi 4 L3V7 + 3.7V 10,000 mAh LiPo, V2.3 Edge-On 3D-Printed Enclosure)
-┌─────────────────────────────────────────────────────────────────────────┐
-│ Raspberry Pi Zero 2 W + HQ Camera (IMX477 / M12 Lens)                   │
-│ + 16-LED NeoPixel Ring (WCMCU-2812B-16, GPIO 18 via rpi_ws281x)         │
-│ + UUGear Witty Pi 4 L3V7 (I2C 0x08, fw 0x37, PCF85063A RTC, LM75B Temp) │
-│                                                                         │
-│ 1. Deep sleep (~0.30 mA; 5V boost rail & NeoPixels cut to 0.00 mA)      │
-│ 2. RTC wakes Pi (every 3h default) -> reads LiPo V/%, mode & pipe °C    │
-│ 3. Lights 6 anti-glare NeoPixels BEFORE ISP start, locks indoor AWB     │
-│    & centre-weighted AE (EV -0.4), auto-brackets if clipped/dark        │
-│ 4. POST /api/meter/ingest -> Docker Backend (X-Capture-Id + retry)      │
-│ 5. Syncs remote wake_interval_minutes -> schedule.wpi, verifies future  │
-│    ALARM1, then triple-guarded shutdown (SIGALRM 85s + ExecStopPost)    │
-└─────────────────────────────────────────────────────────────────────────┘
+Edge (Raspberry Pi Zero 2 W + HQ Camera + WS2812B Ring + Witty Pi 4 L3V7 + 10 Ah LiPo)
+  1. Deep sleep (~0.30 mA; 5V boost rail and LEDs cut to 0.00 mA)
+  2. RTC wake (3h default) -> reads LiPo V/%, power mode, and LM75B pipe temperature
+  3. Lights 6 anti-glare LEDs -> locks indoor AWB & centre-weighted AE (auto-brackets if clipped/dark)
+  4. POST /api/meter/ingest (with X-Capture-Id retry idempotency) -> syncs remote wake schedule
+  5. Verifies future ALARM1 over I2C, then halts cleanly (85s SIGALRM + systemd ExecStopPost guard)
                                      │
                                      ▼ LAN (HTTP Multipart POST)
-Docker Host Backend (Python / FastAPI / SQLite WAL, :8080 or AQUATRACK_PORT)
-┌─────────────────────────────────────────────────────────────────────────┐
-│ 1. Pre-processes raw 2028×1520 photo: 0–359° rotate before crop -> 1:1  │
-│    circular-dial crop -> inner-disk neutral WB -> 1024×1024 JPEG Q92    │
-│    -> valid-disk autocontrast -> red-pointer chroma boost -> unsharp    │
-│ 2. Hybrid OCR (1 L precision: digital_m3 + x0,1 + x0,01 + x0,001):      │
-│    - Pure-Pillow CV red-pointer geometry + 10:1 Vernier gear lock       │
-│    - Vision LLM (`gpt-6.1-terra`, OpenAI, or DashScope Qwen-VL)         │
-│    - Deterministic Vernier phase unwrap + CV/LLM fusion + Pass-2 retry  │
-│ 3. Plausibility guard + quarantined snapshot archive (data/images/)     │
-│ 4. Serves GET /api/ha/status + Browser setup/focus UI at GET /setup     │
-└─────────────────────────────────────────────────────────────────────────┘
+Backend (Docker / Python / FastAPI / SQLite WAL, :8080 or AQUATRACK_PORT)
+  1. Rotates raw 2028x1520 photo (0-359 deg) -> 1:1 circular dial crop -> neutral WB -> 1024x1024 JPEG
+  2. Hybrid OCR: pure-Pillow red-pointer CV + Vision LLM -> 10:1 Vernier reconciliation + 1-shot Pass-2 retry
+  3. Plausibility guard (quarantines outliers & archives JPEGs; still stores battery/temp telemetry)
+  4. Serves GET /api/ha/status, REST calibration API, and browser focus/calibration UI at GET /setup
                                      │
                                      ▼ LAN (GET /api/ha/status every 120s)
-Home Assistant (Liquid Glass Package + Custom Card + Dedicated Water Tab)
-┌─────────────────────────────────────────────────────────────────────────┐
-│ - Energy Dashboard (`total_increasing`, m³, zero-spike guarded)         │
-│ - Daily & bi-monthly bill utility meters, PLN cost & bill reset script  │
-│ - Last processed OCR photo entity (`image.aquatrack_last_ocr_photo`)    │
-│ - 24h usage, flow rate, 10 Ah LiPo %, voltage & power mode telemetry    │
-│ - Leak, high-usage, low-battery, offline & quarantine mobile alerts     │
-└─────────────────────────────────────────────────────────────────────────┘
+Home Assistant (Package + Custom Cards + Water Tab)
+  - Energy Dashboard sensor (total_increasing, guarded against zero/uninitialized spikes)
+  - Daily & manual-reset billing utility meters, cost templates, and last OCR photo entity
+  - Mobile alerts for continuous leaks, high 24h usage, low battery, offline reader, and OCR quarantine
 ```
 
----
+## Component Guides
 
-## Documentation Map
-
-| Component / Guide | Path | What It Covers |
+| Component | Documentation | Contents |
 | :--- | :--- | :--- |
-| **Docker Backend** | [backend/README.md](backend/README.md) | Docker Compose setup, `.env` tuning, Hybrid CV + Vision LLM pipeline, REST API, SQLite online backups, local dev & tests |
-| **Raspberry Pi Edge Client** | [water_meter_reader/README.md](water_meter_reader/README.md) | 1-click remote & local Pi setup, CLI flags, M12 lens focusing, battery go-live checklist, power budget math, maintenance mode & troubleshooting |
-| **3D Enclosure (V2.3)** | [hardware/README.md](hardware/README.md) | OpenSCAD V2.3 edge-on 3-tier mount, support-free print plates (`stl_output/`), fasteners, assembly & garage charging workflow |
-| **Wiring & Soldering** | [hardware/WIRING.md](hardware/WIRING.md) | 40-pin GPIO map, solderless DuPont hookup onto `12 mm` extender, JST-PH 2.0 LiPo polarity check, CSI ribbon orientation, smoke-test |
-| **Home Assistant** | [home_assistant/README.md](home_assistant/README.md) | Liquid Glass package ([configuration.yaml](home_assistant/configuration.yaml)), custom animated & OCR photo cards, Water tab & Energy Dashboard |
-| **Contributing, Security & CI** | [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [.github/workflows/ci.yml](.github/workflows/ci.yml) | Dev setup, validation checks, LAN trust model, vulnerability reporting, automated pytest / shell / JS / YAML / Docker CI |
+| Backend | [backend/README.md](backend/README.md) | Docker Compose setup, `.env` tuning, Hybrid CV + LLM pipeline, full REST API reference, SQLite backups |
+| Raspberry Pi Edge Client | [water_meter_reader/README.md](water_meter_reader/README.md) | Remote/local provisioning, CLI flags, M12 lens focusing, battery go-live, maintenance mode, troubleshooting, power budget |
+| 3D Enclosure | [hardware/README.md](hardware/README.md) | OpenSCAD source, 4 support-free STL plates, slicer settings, fasteners, assembly, closed-case USB-C charging |
+| Wiring | [hardware/WIRING.md](hardware/WIRING.md) | Wiring schematic, 40-pin GPIO map, LED soldering, LiPo JST-PH 2.0 polarity check, CSI orientation, smoke tests |
+| Home Assistant | [home_assistant/README.md](home_assistant/README.md) | Drop-in package, custom Lovelace cards, Water dashboard view, Energy Dashboard integration |
+| Contributing & Security | [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) | Dev setup, CI checks, LAN trust model, vulnerability reporting |
 
----
+## Quick Start
 
-## End-to-End Setup & Operations Runbook
+1. **Print and wire the hardware**
+   Print the 4 support-free build plates (`plate_*.stl` in [hardware/3d_models/stl_output/](hardware/3d_models/stl_output), fits `180 × 180 mm+` beds) and wire the LED ring to Pin 2 (`5V` switched rail), Pin 6 (`GND`), and Pin 12 (`GPIO 18`). Follow [hardware/README.md](hardware/README.md) and [hardware/WIRING.md](hardware/WIRING.md).
+   > **Polarity warning:** Verify red (`+`) / black (`-`) polarity on the LiPo JST-PH 2.0 plug against Witty Pi 4 L3V7's silkscreen before plugging it in.
 
-### Step 1: Print, Wire & Assemble Hardware (V2.3)
-1. Print the **4 support-free (`0%` supports) plates** in [hardware/3d_models/stl_output/](hardware/3d_models/stl_output) (`plate_1_matte_black_shroud.stl`, `plate_2_structural_mount_and_box.stl`, `plate_2b_electronics_lid.stl`, `plate_3_white_diffuser_ring.stl` — all fit `180 × 180 mm+` beds, `~310–355 g` total filament, PETG recommended for Plate 2/2B; regenerate anytime with `./hardware/3d_models/export_plates.sh`). Full slicer settings & fastener BOM are in [hardware/README.md](hardware/README.md#2-ready-to-print-build-plates--slicer-settings-0-supports-fits-180--180-mm).
-2. Follow [hardware/WIRING.md](hardware/WIRING.md) for the 3-wire NeoPixel ring hookup (`5V` Pin 2/4 switched rail, `GND` Pin 6/9, `DI` Pin 12 / `GPIO 18`) and CSI ribbon orientation.
-3. **CRITICAL:** Verify the `3.7 V 10,000 mAh` LiPo JST-PH 2.0 red (`+`) / black (`-`) polarity against Witty Pi 4 L3V7’s `+`/`-` silkscreen before plugging it in.
-
-### Step 2: Start the Docker Backend
-Assign a **static LAN IP (DHCP reservation)** to your Docker host, then run the 1-click backend setup script ([backend/scripts/setup.sh](backend/scripts/setup.sh)):
-
-```bash
-./backend/scripts/setup.sh
-# Optional flags: --port 8081 --baseline 1334.151 --reconfigure --run-tests
-```
-
-Or run manually with Docker Compose:
-
-```bash
-cd backend
-cp .env.example .env   # fill in OPENAI_API_KEY, LLM_BASE_URL, LLM_MODEL
-docker compose up -d --build
-curl -s http://localhost:8080/health | python3 -m json.tool
-```
-
-> **Important `backend/.env` note:** `LLM_REASONING_EFFORT` defaults to `medium` (which consumes hidden reasoning tokens inside `LLM_MAX_COMPLETION_TOKENS`). Keep `LLM_MAX_COMPLETION_TOKENS=4096` (or set `LLM_REASONING_EFFORT=low` with `2048` to cut latency & LLM cost ~35–40%). Never pair `LLM_REASONING_EFFORT=medium` with a low cap like `1024`, or responses may truncate with empty content.
-
-Open **`http://<DOCKER_HOST_IP>:8080/setup`** to verify live status and set your initial manual meter baseline.
-
-### Step 3: Provision, Focus & Test the Raspberry Pi Zero 2 W
-
-#### Option A: 1-Click Remote Provisioning from Mac / Docker Host (Recommended)
-[deploy_to_rpi.sh](water_meter_reader/scripts/deploy_to_rpi.sh) syncs `water_meter_reader/` over SSH (no `git` or `rsync` needed on the Pi), runs [setup_rpi.sh](water_meter_reader/scripts/setup_rpi.sh), auto-reboots if overlays change, and completes Witty Pi + NeoPixel + camera + backend self-tests:
-
-```bash
-./water_meter_reader/scripts/deploy_to_rpi.sh <pi_user>@<pi_host>
-
-# Useful flags:
-#   --backend-url http://<DOCKER_HOST_IP>:8080   Required if Docker backend is NOT on this Mac
-#   --preview          Launch 3s live M12 lens focus loop -> watch http://<DOCKER_HOST_IP>:8080/setup
-#   --test-ocr         Run 1 live capture + Hybrid CV/LLM OCR push (--no-shutdown)
-#   --enable-service   Install & enable aquatrack-oneshot.service (keeps maintenance mode active)
-#   --sync-only        Push code changes to the Pi without re-running provisioning
-#   --allow-no-wittypi Bench test without the Witty Pi 4 L3V7 HAT attached
-```
-
-#### Option B: Run Directly on the Raspberry Pi
-```bash
-cd ~/aqua_track/water_meter_reader
-./scripts/setup_rpi.sh --backend-url http://<DOCKER_HOST_IP>:8080
-```
-
-#### Focus & Verify on Bench (While in Maintenance Mode)
-```bash
-# 1. Stream focus frames every 3s (skip_ocr=true) while adjusting the M12 lens in /setup
-sudo ~/aqua_track/water_meter_reader/aqua_env/bin/python ~/aqua_track/water_meter_reader/capture_and_push.py --preview-loop
-
-# 2. Test 1 full OCR + telemetry push without shutting down
-sudo ~/aqua_track/water_meter_reader/aqua_env/bin/python ~/aqua_track/water_meter_reader/capture_and_push.py --no-shutdown
-```
-
-### Step 4: Switch RPi to Autonomous Battery Production Mode
-
-1. **Charge the 10,000 mAh LiPo to 100%** via Witty Pi’s USB-C port (green/`FULL` LED), then **unplug USB-C**.
-2. **Sync, verify & enable the one-shot systemd service** (single command from Mac/host):
+2. **Start the Docker backend**
+   Assign a static LAN IP (DHCP reservation) to the Docker host and run:
    ```bash
-   ./water_meter_reader/scripts/deploy_to_rpi.sh <pi_user>@<pi_host> \
-     --backend-url http://<DOCKER_HOST_IP>:8080 \
-     --enable-service
+   ./backend/scripts/setup.sh
    ```
-   Confirm the `--self-test` output reports `fw=0x37`, **`mode=battery`**, valid LiPo `V` & `%`, **`ALARM1_armed=True`**, `NeoPixel ring: OK`, `Camera driver: OK`, and `Backend /health: OK`.
-3. **Exit maintenance mode & power off into the RTC wake loop** (on the Pi):
+   Or configure `backend/.env` manually from [backend/.env.example](backend/.env.example) and run `cd backend && docker compose up -d --build`. Open `http://<DOCKER_HOST_IP>:8080/setup` to verify health and enter your initial manual meter baseline. See [backend/README.md](backend/README.md).
+
+3. **Provision and focus the Raspberry Pi**
+   From your workstation/Docker host over SSH (no `git` or `rsync` needed on the Pi):
+   ```bash
+   ./water_meter_reader/scripts/deploy_to_rpi.sh <pi_user>@<pi_host> --backend-url http://<DOCKER_HOST_IP>:8080
+   ```
+   Re-run `deploy_to_rpi.sh` with `--preview` to focus the M12 lens live in `/setup`, then with `--test-ocr` to verify one full capture and OCR push without shutting down. See [water_meter_reader/README.md](water_meter_reader/README.md).
+
+4. **Switch to autonomous battery mode**
+   Charge the LiPo to 100%, unplug USB-C, run `deploy_to_rpi.sh` with `--enable-service` (confirming `--self-test` reports `mode=battery` and `ALARM1_armed=True`), then exit maintenance mode on the Pi:
    ```bash
    sudo rm -f /tmp/aquatrack_maintenance /boot/firmware/aquatrack_maintenance /boot/aquatrack_maintenance
    sudo shutdown -h now
    ```
-4. **Verify one full sleep → wake → halt cycle:**
-   - ~15–20 s after halt, **all Pi & Witty Pi LEDs must turn completely dark** (5V boost rail cut).
-   - On the next scheduled wake (default 3h; or temporarily set `wake_interval_minutes=10` in `/setup` to test quickly, then restore `180`), confirm in Home Assistant that `sensor.aquatrack_power_mode` flips to **`battery`**, `sensor.aquatrack_battery_level` shows `%`, the reading updates, and the Pi halts + cuts 5V ~30–40 s later.
+   To re-enter maintenance mode later without racing startup shutdown, place an empty `aquatrack_maintenance` file on the microSD `bootfs` partition before booting. Full procedure: [water_meter_reader/README.md#maintenance-mode](water_meter_reader/README.md#maintenance-mode).
 
-> **Re-entering Maintenance Mode Later (microSD card preferred):** Halt the Pi (all LEDs dark), move the microSD card to your computer, create an empty `aquatrack_maintenance` file at the root of the `bootfs` partition (`/boot/firmware/aquatrack_maintenance`), eject and reinsert it, then short-tap the Witty Pi button to boot (USB-C alone does not auto-boot because `REG 22 = 0`). Placing the flag on the SD card avoids racing `capture_and_push.py`, which checks maintenance flags once at startup. See full steps (including Witty Pi reset tip) in [water_meter_reader/README.md](water_meter_reader/README.md#entering--exiting-maintenance-mode).
+5. **Connect Home Assistant**
+   Install [home_assistant/configuration.yaml](home_assistant/configuration.yaml) as `/config/packages/aquatrack.yaml`, add your backend URLs to `secrets.yaml`, install [home_assistant/www/aquatrack-water-card.js](home_assistant/www/aquatrack-water-card.js), and add `sensor.aquatrack_water_meter_total` to the Energy Dashboard. See [home_assistant/README.md](home_assistant/README.md).
 
-### Step 5: Connect Home Assistant
-Follow [home_assistant/README.md](home_assistant/README.md):
-1. Copy [home_assistant/configuration.yaml](home_assistant/configuration.yaml) → `/config/packages/aquatrack.yaml`, update `notify.your_phone` to your HA notify target, and add `aquatrack_status_url` + `aquatrack_calibration_url` to `/config/secrets.yaml`.
-2. Copy [home_assistant/www/aquatrack-water-card.js](home_assistant/www/aquatrack-water-card.js) → `/config/www/aquatrack-water-card.js`, register `/local/aquatrack-water-card.js?v=3` as a JS Module resource, and import [home_assistant/dashboards/aquatrack-water-tab.yaml](home_assistant/dashboards/aquatrack-water-tab.yaml).
-3. Add `sensor.aquatrack_water_meter_total` to **Settings → Dashboards → Energy → Water Consumption** (with `input_number.aquatrack_water_tariff` or a static rate).
+## Operating Profile
 
----
+Example Vision LLM cost (Azure AI Foundry `gpt-6.1-terra` list rates: `$1.00/$5.00` per 1M input/output tokens Global Standard, `$1.20/$6.00` EU Data Zone; ~1,950 input and ~800 output tokens at `medium` reasoning; other providers such as OpenAI or DashScope Qwen-VL only require changing `LLM_BASE_URL` and `LLM_MODEL` in `backend/.env`) and field-adjusted 10 Ah LiPo runtime (85% usable capacity at 5–15 °C; details in [water_meter_reader/README.md#power-budget](water_meter_reader/README.md#power-budget)):
 
-## REST API Reference
+| Wake Interval | Captures / Day | LLM Cost / Day (Global / EU) | LLM Cost / 30d (Global / EU) | Est. 10 Ah LiPo Life |
+| :--- | :---: | :---: | :---: | :---: |
+| 6 hours | 4 | `$0.024` / `$0.029` | `$0.71` / `$0.86` | ~11–13 months |
+| 4 hours | 6 | `$0.036` / `$0.043` | `$1.07` / `$1.29` | ~8–10 months |
+| **3 hours (default)** | **8** | **`$0.048` / `$0.057`** | **`$1.43` / `$1.71`** | **~7.5–9 months** |
+| 2 hours | 12 | `$0.071` / `$0.086` | `$2.14` / `$2.57` | ~6–7.5 months |
+| 1 hour | 24 | `$0.143` / `$0.171` | `$4.28` / `$5.14` | ~3.5–4.5 months |
 
-Base URL: `http://<DOCKER_HOST_IP>:8080` *(or custom `AQUATRACK_PORT`)*.
+Setting `LLM_REASONING_EFFORT=low` with `LLM_MAX_COMPLETION_TOKENS=2048` lowers 3-hour LLM costs by ~35–40% (`~$0.030–$0.036`/day). Add ~15–20% headroom if glare triggers Pass-2 verification retries.
 
-**Optional Write Auth:** When `AQUATRACK_API_KEY` is set in `backend/.env`, `POST /api/meter/ingest` and `POST /api/meter/calibration` require either `X-API-Key: <token>` or `Authorization: Bearer <token>`. Read endpoints remain open on the LAN.
+## Security
 
-| Endpoint | Method | Auth | Purpose |
-| :--- | :---: | :---: | :--- |
-| `/health` | `GET` | No | Healthcheck, active `llm_model`, `llm_endpoint_host`, `has_api_key`, `auth_enabled`, `quarantined_count` |
-| `/setup` | `GET` | No | Browser UI for live M12 focus preview (3s refresh), telemetry, calibration, and manual baseline entry |
-| `/api/ha/status` | `GET` | No | Flat JSON polled by Home Assistant (`reading_m3`, `reading_liters`, `digital_m3`, `pointer_01/001/0001`, `delta_last_*`, `delta_24h_*`, `flow_rate_lph`, `battery_*`, `power_mode`, `temperature_c`, `confidence`, `last_ocr_status`, `leak_detected`, `alert_threshold_exceeded`, `freeze_warning`, `sensor_stale`, `last_updated`, `last_seen`) |
-| `/api/meter/ingest` | `POST` | Optional | Multipart photo + telemetry upload from Pi (`image` file ≤ 15 MB, plus optional form fields `battery_voltage` `0–20`, `battery_percent` `0–100`, `power_mode` ∈ `{unknown, battery, usb_5v}`, `temperature_c` `-50..100`, `skip_ocr`). Supports `X-Capture-Id` (`[A-Za-z0-9._:-]{1,128}`) persisted in SQLite for restart-safe idempotent retry deduplication. Returns `status` (`ok`, `quarantined`, `ocr_failed_telemetry_saved`, `stored_preview_only`), `reading`, `telemetry`, and `edge_config` (synced back to Pi) |
-| `/api/meter/calibration` | `GET` | No | Current calibration JSON (`rotate_deg`, `center_crop_margin`, `target_max_dim`, `baseline_m3`, `daily_threshold_m3`, `continuous_leak_lph`, `max_flow_m3h`, `active_led_indices`, `led_brightness`, `led_color_rgb`, `exposure_ev`, `wake_interval_minutes`) |
-| `/api/meter/calibration` | `POST` | Optional | Partial JSON update of any calibration fields above; setting `baseline_m3` inserts a `manual` accepted reading (blocks `0.0` or lowering below current reading unless `force_baseline: true`). Immediately regenerates `latest_processed.jpg` |
-| `/api/meter/history?limit=48` | `GET` | No | Recent reading rows (`limit` `1–500`), including quarantined entries, `rejection_reason`, `raw_llm_response`, and `cv_verification` JSON |
-| `/api/meter/latest-photo` | `GET` | No | Latest raw JPEG (`2028×1520`) from the HQ Camera (`Cache-Control: no-store`) |
-| `/api/meter/latest-processed` | `GET` | No | Latest pre-processed `1024×1024` upright JPEG sent to CV + Vision LLM (`Cache-Control: no-store`) |
-| `/api/meter/quarantined` | `GET` | No | Lists archived raw + processed snapshot filenames from quarantined or failed OCR attempts |
-| `/api/meter/quarantined/{filename}` | `GET` | No | Downloads a specific quarantined JPEG for glare/focus inspection |
+AquaTrack is built for a **trusted private LAN** — do not expose port `8080` directly to the internet.
+- Optional `AQUATRACK_API_KEY` protects mutating endpoints (`POST /api/meter/ingest`, `POST /api/meter/calibration`). Read endpoints remain open on the LAN; use a VPN or authenticating HTTPS reverse proxy for remote access.
+- Credentials live only in gitignored `backend/.env` (and `/etc/aquatrack/env` `0600` on the Pi) and are redacted from backend logs and stored OCR errors.
+- See [SECURITY.md](SECURITY.md) for the full trust model and vulnerability reporting instructions.
 
-### Quick `curl` Examples
+## Development and Testing
 
 ```bash
-# Check health & HA telemetry payload
-curl -s http://<DOCKER_HOST_IP>:8080/health | python3 -m json.tool
-curl -s http://<DOCKER_HOST_IP>:8080/api/ha/status | python3 -m json.tool
-
-# Update wake interval to 120 minutes and rotation to 270°
-curl -s -X POST http://<DOCKER_HOST_IP>:8080/api/meter/calibration \
-  -H "Content-Type: application/json" \
-  -d '{"wake_interval_minutes": 120, "rotate_deg": 270}'
-
-# Set a verified manual baseline (m³)
-curl -s -X POST http://<DOCKER_HOST_IP>:8080/api/meter/calibration \
-  -H "Content-Type: application/json" \
-  -d '{"baseline_m3": 1334.151}'
-```
-
----
-
-## Security & LAN Trust Model
-
-AquaTrack is built for a **trusted private home LAN** — **do not expose port `8080` directly to the public internet**.
-- **Optional write authentication:** Setting `AQUATRACK_API_KEY` protects `POST /api/meter/ingest` and `POST /api/meter/calibration` (`X-API-Key` or `Authorization: Bearer`). Read endpoints (`/health`, `/setup`, `/api/ha/status`, `/api/meter/history`, `/api/meter/latest-*`, `/api/meter/quarantined*`) remain open on the LAN by design; use a VPN or authenticating HTTPS reverse proxy for remote access.
-- **Home Assistant `verify_ssl`:** `image.aquatrack_last_ocr_photo` defaults to `verify_ssl: false` for plain LAN HTTP/self-signed certs; flip to `true` behind a trusted TLS certificate.
-- **Witty Pi 4 installer:** `setup_rpi.sh` downloads and runs UUGear's unpinned `WittyPi4/install.sh` as `root` if `~/wittypi` is missing. Install Witty Pi manually first and pass `--skip-wittypi-install` if you prefer inspecting it beforehand.
-- **CLI secrets:** In `backend/scripts/setup.sh`, prefer interactive prompts or editing `backend/.env` over passing `--llm-api-key` / `--api-key` on the command line (visible in `ps`). See [SECURITY.md](SECURITY.md) for details.
-
----
-
-## Development, Testing & Backups
-
-```bash
-# Install dev/test dependencies
-cd backend
-python3 -m venv .venv && source .venv/bin/activate
+# Install dev dependencies
+cd backend && python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt PyYAML
 
-# Run full unit test suite from repo root (configured via pyproject.toml)
-cd ..
-backend/.venv/bin/python -m pytest
+# Run unit tests (backend + edge client via root pyproject.toml)
+cd .. && backend/.venv/bin/python -m pytest
 
-# Quick syntax checks matching .github/workflows/ci.yml
+# Syntax checks (matches .github/workflows/ci.yml)
 bash -n backend/scripts/setup.sh backend/scripts/docker-entrypoint.sh water_meter_reader/scripts/*.sh hardware/3d_models/export_plates.sh
 node --check home_assistant/www/aquatrack-water-card.js
-
-# Run backend locally without Docker (auto-loads backend/.env)
-cd backend && uvicorn app.main:app --host 0.0.0.0 --port 8080
-
-# Safe online SQLite backup while Docker container is running (retains 30 copies in backend/data/backups/)
-docker compose exec aquatrack-backend python scripts/backup_db.py
 ```
 
-Recommended daily Docker-host cron backup (03:00):
-```cron
-0 3 * * * cd /path/to/aqua_track/backend && docker compose exec -T aquatrack-backend python scripts/backup_db.py >/dev/null 2>&1
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for full CI validation steps and repository conventions.
 
----
+## License
 
-## Operating Cost & Battery Runtime Summary
-
-### Azure AI Foundry (`gpt-6.1-terra`) LLM Cost Estimate
-- **List pricing (short context, per 1M tokens):**
-  - Global Standard: `$1.00` input / `$5.00` output (includes hidden reasoning tokens)
-  - Data Zone EU: `$1.20` input / `$6.00` output
-- **Per-call footprint:** ~1,950 input tokens (~1,030 prompt + ~765–1,100 image tokens for `1024×1024` `detail: "high"`) and ~350 (`low` reasoning) to ~800 (`medium` reasoning) output tokens (~`$0.0037–$0.0071` per call).
-
-| Wake Schedule | Readings / 24h | Typical `medium` Reasoning (24h, Global / EU) | Typical `medium` Reasoning (30d, Global / EU) | Realistic 10 Ah LiPo Life* |
-| :--- | :---: | :---: | :---: | :---: |
-| **Every 6 hours** | 4 | `$0.024` / `$0.029` (~0.10–0.12 PLN) | `$0.71` / `$0.86` (~3.0–3.6 PLN) | ~11–13 months |
-| **Every 4 hours** | 6 | `$0.036` / `$0.043` (~0.15–0.18 PLN) | `$1.07` / `$1.29` (~4.4–5.3 PLN) | ~8–10 months |
-| **Every 3 hours (default)** | 8 | **`$0.048` / `$0.057`** (~0.20–0.24 PLN) | **`$1.43` / `$1.71`** (~5.9–7.1 PLN) | **~7.5–9 months** |
-| **Every 2 hours** | 12 | `$0.071` / `$0.086` (~0.30–0.36 PLN) | `$2.14` / `$2.57` (~8.9–10.7 PLN) | ~6–7.5 months |
-| **Every 1 hour** | 24 | `$0.143` / `$0.171` (~0.59–0.71 PLN) | `$4.28` / `$5.14` (~17.8–21.3 PLN) | ~3.5–4.5 months |
-
-*\*Switching to `LLM_REASONING_EFFORT=low` with `LLM_MAX_COMPLETION_TOKENS=2048` lowers 3h costs to ~`$0.030–$0.036`/day (~3.7–4.4 PLN/month). Add ~15–20% headroom if glare/disagreements trigger Pass-2 verification retries. See [Battery Runtime & Power Budget](water_meter_reader/README.md#battery-runtime--power-budget) for the full power budget breakdown.*
+MIT — see [LICENSE](LICENSE).
