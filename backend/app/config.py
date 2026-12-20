@@ -125,7 +125,7 @@ class Settings:
 
     # Default alert / leak thresholds (used to seed initial DB calibration row)
     default_daily_threshold_m3: float = field(
-        default_factory=lambda: float(os.getenv("DEFAULT_DAILY_THRESHOLD_M3", "1.0"))
+        default_factory=lambda: float(os.getenv("DEFAULT_DAILY_THRESHOLD_M3", "4.5"))
     )
     default_leak_flow_lph: float = field(
         default_factory=lambda: float(os.getenv("DEFAULT_LEAK_FLOW_LPH", "3.0"))

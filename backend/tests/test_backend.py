@@ -57,6 +57,11 @@ def test_plausibility_validation():
     spike = validate_reading_plausibility(1830.40, "high", 1330.40, elapsed_hours=4.0)
     assert not spike.accepted
     assert "implausible_spike" in (spike.reason or "")
+    # Default 3.0 m³/h allows +9.0 m³ in a 3h window while still catching +10 m³ tens-digit errors
+    assert validate_reading_plausibility(1339.40, "high", 1330.40, elapsed_hours=3.0).accepted
+    tens_glitch = validate_reading_plausibility(1340.40, "high", 1330.40, elapsed_hours=3.0)
+    assert not tens_glitch.accepted
+    assert "implausible_spike" in (tens_glitch.reason or "")
     # Impossible backward jump rejected
     back = validate_reading_plausibility(1329.10, "high", 1330.40, elapsed_hours=4.0)
     assert not back.accepted
@@ -431,7 +436,7 @@ def test_leak_detection_avoids_daytime_4h_false_positives_and_catches_24h_leak(t
 
 
 def test_delta_24h_prorated_after_multi_day_outage(tmp_path: Path):
-    app = create_app(settings=Settings(data_dir=tmp_path))
+    app = create_app(settings=Settings(data_dir=tmp_path, default_daily_threshold_m3=1.0))
     db = app.state.db
     t0 = datetime(2026, 11, 25, 0, 0, tzinfo=timezone.utc)
     db.insert_reading(1330.00, 1330, 0, 0, created_at=t0)
@@ -1339,7 +1344,10 @@ def test_default_3h_wake_interval_and_jitter_safe_leak_detection(tmp_path: Path)
     db = app.state.db
     client = TestClient(app)
 
-    assert client.get("/api/meter/calibration").json()["wake_interval_minutes"] == 180
+    calib = client.get("/api/meter/calibration").json()
+    assert calib["wake_interval_minutes"] == 180
+    assert calib["daily_threshold_m3"] == 4.5
+    assert calib["max_flow_m3h"] == 3.0
 
     # Slight negative RTC/boot jitter on a 3h schedule (2.99h avg) must stay on the
     # 6-interval rule (18h, spanning overnight) rather than flipping down to 3 intervals (9h).

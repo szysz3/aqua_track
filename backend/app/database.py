@@ -70,10 +70,10 @@ DEFAULT_CALIBRATION: Dict[str, Any] = {
     "center_crop_margin": 0.04,
     "target_max_dim": 1024,
     "baseline_m3": None,
-    "daily_threshold_m3": 1.0,
+    "daily_threshold_m3": 4.5,
     "continuous_leak_lph": 3.0,
     # Max plausible sustained flow rate (m³/h) used to quarantine OCR digit hallucinations
-    "max_flow_m3h": 2.0,
+    "max_flow_m3h": 3.0,
     "active_led_indices": [1, 2, 3, 12, 13, 14],
     "led_brightness": 0.22,
     "led_color_rgb": [255, 200, 160],
@@ -749,7 +749,7 @@ class Database:
                             )
                         )
 
-            daily_threshold_m3 = float(calib.get("daily_threshold_m3", 1.0))
+            daily_threshold_m3 = float(calib.get("daily_threshold_m3", 4.5))
             alert_exceeded = delta_24h_m3 >= daily_threshold_m3
 
             return {

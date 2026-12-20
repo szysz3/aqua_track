@@ -443,7 +443,7 @@ def create_app(
                     0.01, (datetime.now(timezone.utc) - prev_dt).total_seconds() / 3600.0
                 )
 
-            max_flow = float(calib.get("max_flow_m3h", 2.0))
+            max_flow = float(calib.get("max_flow_m3h", 3.0))
             ocr_deadline = time.monotonic() + max(5.0, float(cfg.llm_total_budget_seconds))
 
             async def _call_ocr(hint: Optional[str] = None):

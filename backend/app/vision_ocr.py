@@ -242,7 +242,7 @@ def validate_reading_plausibility(
     confidence: str,
     previous_reading_m3: Optional[float],
     elapsed_hours: Optional[float] = None,
-    max_flow_m3h: float = 2.0,
+    max_flow_m3h: float = 3.0,
 ) -> PlausibilityResult:
     """
     Guards Home Assistant's `total_increasing` Water Dashboard and future LLM prompts
@@ -289,7 +289,7 @@ def fuse_ocr_with_cv(
     cv_result: Optional[CVPointerResult],
     previous_reading_m3: Optional[float] = None,
     elapsed_hours: Optional[float] = None,
-    max_flow_m3h: float = 2.0,
+    max_flow_m3h: float = 3.0,
     is_final_pass: bool = False,
 ) -> Tuple[OCRReadingResult, Optional[Dict[str, Any]], Optional[str]]:
     """

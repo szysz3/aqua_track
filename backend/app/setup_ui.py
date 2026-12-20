@@ -250,7 +250,7 @@ SETUP_HTML = """<!DOCTYPE html>
           <div><label>Max Image Size (px)</label><input type="number" step="128" id="target_max_dim" value="${escapeHtml(c.target_max_dim)}" /></div>
           <div><label>Daily Alert (m³)</label><input type="number" step="0.1" id="daily_threshold_m3" value="${escapeHtml(c.daily_threshold_m3)}" /></div>
           <div><label>Continuous Leak (L/h)</label><input type="number" step="0.5" id="continuous_leak_lph" value="${escapeHtml(c.continuous_leak_lph)}" /></div>
-          <div><label>Max Plausible Flow (m³/h)</label><input type="number" step="0.5" id="max_flow_m3h" value="${escapeHtml(c.max_flow_m3h ?? 2.0)}" /></div>
+          <div><label>Max Plausible Flow (m³/h)</label><input type="number" step="0.5" id="max_flow_m3h" value="${escapeHtml(c.max_flow_m3h ?? 3.0)}" /></div>
           <div><label>Wake Interval (min)</label><input type="number" step="15" id="wake_interval_minutes" value="${escapeHtml(c.wake_interval_minutes)}" /></div>
           <div><label>Active NeoPixels (0-15)</label><input type="text" id="active_led_indices" value="${escapeHtml((c.active_led_indices || []).join(','))}" /></div>
           <div><label>LED Brightness (0-1)</label><input type="number" step="0.02" id="led_brightness" value="${escapeHtml(c.led_brightness)}" /></div>
