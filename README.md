@@ -24,27 +24,13 @@ Battery-powered optical water meter reader for Home Assistant, built for a **Sen
 
 ## Architecture
 
-```text
-Edge (Raspberry Pi Zero 2 W + HQ Camera + WS2812B Ring + Witty Pi 4 L3V7 + 10 Ah LiPo)
-  1. Deep sleep (~0.30 mA; 5V boost rail and LEDs cut to 0.00 mA)
-  2. RTC wake (3h default) -> reads LiPo V/%, power mode, and LM75B pipe temperature
-  3. Lights 6 anti-glare LEDs -> locks indoor AWB & centre-weighted AE (auto-brackets if clipped/dark)
-  4. POST /api/meter/ingest (with X-Capture-Id retry idempotency) -> syncs remote wake schedule
-  5. Verifies future ALARM1 over I2C, then halts cleanly (85s SIGALRM + systemd ExecStopPost guard)
-                                     │
-                                     ▼ LAN (HTTP Multipart POST)
-Backend (Docker / Python / FastAPI / SQLite WAL, :8080 or AQUATRACK_PORT)
-  1. Rotates raw 2028x1520 photo (0-359 deg) -> 1:1 circular dial crop -> neutral WB -> 1024x1024 JPEG
-  2. Hybrid OCR: pure-Pillow red-pointer CV + Vision LLM -> 10:1 Vernier reconciliation + 1-shot Pass-2 retry
-  3. Plausibility guard (quarantines outliers & archives JPEGs; still stores battery/temp telemetry)
-  4. Serves GET /api/ha/status, REST calibration API, and browser focus/calibration UI at GET /setup
-                                     │
-                                     ▼ LAN (GET /api/ha/status every 120s)
-Home Assistant (Package + Custom Cards + Water Tab)
-  - Energy Dashboard sensor (total_increasing, guarded against zero/uninitialized spikes)
-  - Daily & manual-reset billing utility meters, cost templates, and last OCR photo entity
-  - Mobile alerts for continuous leaks, high 24h usage, low battery, offline reader, and OCR quarantine
-```
+![AquaTrack system architecture showing the battery-powered Raspberry Pi edge node, Docker FastAPI backend, external Vision LLM API over HTTPS, and Home Assistant on a private LAN](docs/images/architecture.svg)
+
+- **Edge ([edge guide](water_meter_reader/README.md))**: Sleeps at `~0.30 mA` with the 5V rail cut, wakes on RTC (`3 h` default) to capture and upload with `X-Capture-Id` retry idempotency, syncs its remote wake schedule, verifies a future `ALARM1`, and halts under watchdog guards.
+- **Backend ([backend guide](backend/README.md))**: Dockerized FastAPI + SQLite WAL (`:8080`) running pure-Pillow dial preprocessing, hybrid CV + Vision LLM OCR, plausibility quarantine, and the browser `/setup` focus and calibration UI.
+- **Home Assistant ([HA guide](home_assistant/README.md))**: Polls `/api/ha/status` every `120 s` for a zero-guarded `total_increasing` Energy Dashboard meter, daily/billing utility meters, the latest OCR photo, and leak, high-usage, battery, offline, and quarantine alerts.
+
+![AquaTrack hybrid OCR and safety pipeline from circular dial preprocessing through parallel Pillow red-pointer CV and Vision LLM reading, 10:1 Vernier reconciliation, Pass-2 retry, and plausibility quarantine](docs/images/ocr-pipeline.svg)
 
 ## Component Guides
 

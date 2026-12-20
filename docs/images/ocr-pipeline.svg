@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="268" viewBox="0 0 1000 268" role="img" aria-labelledby="ocr-title ocr-desc">
+  <title id="ocr-title">AquaTrack Hybrid OCR and Safety Pipeline</title>
+  <desc id="ocr-desc">Four-stage backend pipeline: circular dial preprocessing in pure Pillow splits into parallel red-pointer computer vision and Vision LLM reads, merges into 10:1 Vernier reconciliation with a 1-shot Pass-2 retry and plausibility guard, then writes valid readings to SQLite for Home Assistant or quarantines outliers while retaining battery telemetry.</desc>
+
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#111a2d"/>
+    </linearGradient>
+    <linearGradient id="card-slate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#162136"/>
+      <stop offset="100%" stop-color="#111a2b"/>
+    </linearGradient>
+    <marker id="arr-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#34d399"/>
+    </marker>
+    <marker id="arr-violet" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#a78bfa"/>
+    </marker>
+    <marker id="arr-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#fbbf24"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Canvas -->
+  <rect x="0.75" y="0.75" width="998.5" height="266.5" rx="16" fill="url(#bg)" stroke="#23324b" stroke-width="1.5"/>
+
+  <!-- Header Row -->
+  <rect x="24" y="18" width="222" height="24" rx="12" fill="#13243b" stroke="#25446b" stroke-width="1"/>
+  <circle cx="38" cy="30" r="3.5" fill="#38bdf8"/>
+  <text x="49" y="34" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="0.5" fill="#7dd3fc">HYBRID OCR &amp; SAFETY PIPELINE</text>
+  <text x="974" y="34" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#64748b">5-digit m³ roller + 3 red sub-dials → 0.001 m³</text>
+
+  <!-- ===================================================================== -->
+  <!-- STAGE 1: PREPROCESS                                                   -->
+  <!-- ===================================================================== -->
+  <g>
+    <rect x="24" y="90" width="180" height="124" rx="12" fill="url(#card-slate)" stroke="#284669" stroke-width="1.25"/>
+    <line x1="38" y1="90.75" x2="190" y2="90.75" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" opacity="0.8"/>
+    <text x="38" y="111" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.5" fill="#38bdf8">1 · PREPROCESS</text>
+    <text x="38" y="131" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Circular Dial Prep</text>
+    <text x="38" y="154" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#cbd5e1">2028×1520 raw JPEG</text>
+    <text x="38" y="173" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#cbd5e1">Rotate &amp; 1:1 dial crop</text>
+    <text x="38" y="192" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#cbd5e1">Neutral WB → 1024²</text>
+  </g>
+
+  <!-- Fork Curves: Stage 1 -> Stage 2A / 2B -->
+  <path d="M 204 142 C 228 142, 224 98, 249 98" fill="none" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-emerald)"/>
+  <path d="M 204 162 C 228 162, 224 206, 249 206" fill="none" stroke="#a78bfa" stroke-width="1.8" marker-end="url(#arr-violet)"/>
+
+  <!-- ===================================================================== -->
+  <!-- STAGE 2: PARALLEL READERS                                             -->
+  <!-- ===================================================================== -->
+  <!-- 2A: Pure-Pillow CV -->
+  <g>
+    <rect x="254" y="58" width="192" height="80" rx="12" fill="#112227" stroke="#225e50" stroke-width="1.25"/>
+    <text x="268" y="78" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.5" fill="#34d399">2A · PURE PILLOW</text>
+    <text x="268" y="98" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Red-Pointer CV</text>
+    <text x="268" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#a7f3d0">x0,1 · x0,01 · x0,001 angles</text>
+  </g>
+
+  <!-- 2B: Vision LLM -->
+  <g>
+    <rect x="254" y="166" width="192" height="80" rx="12" fill="#181830" stroke="#4d3f7d" stroke-width="1.25"/>
+    <text x="268" y="186" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.5" fill="#c4b5fd">2B · HTTPS API</text>
+    <text x="268" y="206" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Vision LLM</text>
+    <text x="268" y="226" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#ddd6fe">Roller + 3 sub-dials (1024²)</text>
+  </g>
+
+  <!-- Merge Curves: Stage 2A / 2B -> Stage 3 -->
+  <path d="M 446 98 C 470 98, 466 142, 491 142" fill="none" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr-cyan)"/>
+  <path d="M 446 206 C 470 206, 466 162, 491 162" fill="none" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr-cyan)"/>
+
+  <!-- ===================================================================== -->
+  <!-- STAGE 3: VERNIER RECONCILIATION & PLAUSIBILITY GUARD                  -->
+  <!-- ===================================================================== -->
+  <g>
+    <rect x="496" y="74" width="210" height="156" rx="12" fill="url(#card-slate)" stroke="#284a6e" stroke-width="1.25"/>
+    <line x1="510" y1="74.75" x2="692" y2="74.75" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+    <text x="510" y="95" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.5" fill="#38bdf8">3 · RECONCILE &amp; GUARD</text>
+    <text x="510" y="115" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Vernier &amp; Plausibility</text>
+    <text x="510" y="138" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#cbd5e1">10:1 Vernier &amp; rollover math</text>
+    <text x="510" y="157" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#cbd5e1">CV / LLM cross-verification</text>
+    <text x="510" y="176" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#cbd5e1">Rejects spikes &amp; drops &gt; 25 L</text>
+
+    <!-- Retry Pill with crisp native SVG retry icon -->
+    <rect x="510" y="191" width="182" height="24" rx="6" fill="#0d2238" stroke="#1f4970" stroke-width="1"/>
+    <path d="M 524.5 203 A 4.2 4.2 0 1 1 521 199" fill="none" stroke="#38bdf8" stroke-width="1.35" stroke-linecap="round"/>
+    <path d="M 520.5 196.8 L 522.8 199.4 L 519.4 200.2 Z" fill="#38bdf8"/>
+    <text x="531" y="206.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="500" fill="#7dd3fc">1-shot Pass-2 retry on conflict</text>
+  </g>
+
+  <!-- Split Curves: Stage 3 -> Accepted / Quarantined -->
+  <path d="M 706 142 C 736 142, 734 98, 769 98" fill="none" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-emerald)"/>
+  <text x="733" y="99" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="600" fill="#6ee7b7">valid</text>
+
+  <path d="M 706 162 C 736 162, 734 206, 769 206" fill="none" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arr-amber)"/>
+  <text x="733" y="216" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="600" fill="#fcd34d">outlier</text>
+
+  <!-- ===================================================================== -->
+  <!-- STAGE 4: OUTCOMES                                                     -->
+  <!-- ===================================================================== -->
+  <!-- Accepted -->
+  <g>
+    <rect x="774" y="58" width="202" height="80" rx="12" fill="#0f2321" stroke="#1f6956" stroke-width="1.25"/>
+    <text x="788" y="78" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.5" fill="#34d399">ACCEPTED</text>
+    <text x="788" y="98" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">SQLite WAL → HA</text>
+    <text x="788" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#a7f3d0">0.001 m³ total &amp; flow updated</text>
+  </g>
+
+  <!-- Quarantined -->
+  <g>
+    <rect x="774" y="166" width="202" height="80" rx="12" fill="#241c13" stroke="#78501f" stroke-width="1.25"/>
+    <text x="788" y="186" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.5" fill="#fbbf24">QUARANTINED</text>
+    <text x="788" y="206" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Archived for Review</text>
+    <text x="788" y="226" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#fde68a">JPEGs saved · telemetry kept</text>
+  </g>
+</svg>
