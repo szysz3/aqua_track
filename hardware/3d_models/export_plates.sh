@@ -42,7 +42,7 @@ if [ -z "${OPENSCAD_BIN}" ]; then
   fi
 fi
 
-echo "=== Exporting 4 Support-Free Build Plates (Fits 180 x 180 mm+) ==="
+echo "=== Exporting 4 Support-Free Build Plates (0% Supports; Fits 180 x 180 mm+) ==="
 run_openscad -o "stl_output/plate_1_matte_black_shroud.stl" "plates/plate_1_matte_black_shroud.scad"
 echo "  -> stl_output/plate_1_matte_black_shroud.stl"
 run_openscad -o "stl_output/plate_2_structural_mount_and_box.stl" "plates/plate_2_structural_mount_and_box.scad"
@@ -52,12 +52,15 @@ echo "  -> stl_output/plate_2b_electronics_lid.stl"
 run_openscad -o "stl_output/plate_3_white_diffuser_ring.stl" "plates/plate_3_white_diffuser_ring.scad"
 echo "  -> stl_output/plate_3_white_diffuser_ring.stl"
 
-echo "=== Exporting Individual Parts (V2.3 — Compact Edge-On 3-Tier + Tool-Less Lid) ==="
+echo "=== Exporting Individual Parts (Compact Edge-On 3-Tier + 0%-Support 2-Piece Stepped Lid) ==="
 PARTS=(
   shroud_tube
   electronics_box
   pi_carrier_plate
   electronics_lid
+  lid_base_frame
+  lid_pi_hood
+  usbc_dust_plug
   thumbscrew_knobs
   diffuser_ring
 )

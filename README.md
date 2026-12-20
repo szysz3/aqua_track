@@ -65,7 +65,7 @@ Home Assistant (Liquid Glass Package + Custom Card + Dedicated Water Tab)
 ## End-to-End Setup & Operations Runbook
 
 ### Step 1: Print, Wire & Assemble Hardware (V2.3)
-1. Print the support-free plates in [hardware/3d_models/stl_output/](hardware/3d_models/stl_output) (or regenerate with `./hardware/3d_models/export_plates.sh`) — see [hardware/README.md](hardware/README.md).
+1. Print the **4 support-free (`0%` supports) plates** in [hardware/3d_models/stl_output/](hardware/3d_models/stl_output) (`plate_1_matte_black_shroud.stl`, `plate_2_structural_mount_and_box.stl`, `plate_2b_electronics_lid.stl`, `plate_3_white_diffuser_ring.stl` — all fit `180 × 180 mm+` beds, `~310–355 g` total filament, PETG recommended for Plate 2/2B; regenerate anytime with `./hardware/3d_models/export_plates.sh`). Full slicer settings & fastener BOM are in [hardware/README.md](hardware/README.md#2-ready-to-print-build-plates--slicer-settings-0-supports-fits-180--180-mm).
 2. Follow [hardware/WIRING.md](hardware/WIRING.md) for the 3-wire NeoPixel ring hookup (`5V` Pin 2/4 switched rail, `GND` Pin 6/9, `DI` Pin 12 / `GPIO 18`) and CSI ribbon orientation.
 3. **CRITICAL:** Verify the `3.7 V 10,000 mAh` LiPo JST-PH 2.0 red (`+`) / black (`-`) polarity against Witty Pi 4 L3V7’s `+`/`-` silkscreen before plugging it in.
 

@@ -16,12 +16,13 @@
 //         on the true rectangular 3/5/3/5-LED pattern (±56.25°/±123.75° -> 36.0 x
 //         53.9 mm centers on 64.85 mm BCD), Ø5 mm screw-head reliefs, 6x14 mm wire
 //         slot at 0°, 4x Ø5.6x2.8 mm HQ M2.5 head recesses, and 4x diffuser nubs.
-//   2. Compact 3-Tier Low-Rim Electronics Box (142 x 75 x 34.0 mm):
+//   2. Compact 3-Tier Low-Rim Electronics Box (142 x 75 x 34.0 mm; 150 x 83 mm
+//      across 4x radial M3 lid ears):
 //      -> Tier 1 (Z = 2.6..12.5 mm): HQ Camera V1.0 (full 2.6 mm solid floor!).
 //      -> Tier 2 (Z = 12.5..24.7 mm): Snug, 100% ENCLOSED 10,000 mAh LiPo bay
 //         (115.5 x 64.4 x 12.2 mm for ~113-114 x 62-63 x 11 mm LiPo — zero rattle).
-//      -> Stepped telescoping overlap rim (Z = 24.7..34.0 mm) with 2x reinforced
-//         radial M3 thumbscrew bosses at 12 & 6 o'clock (2.0 mm outer / 1.5 mm inner).
+//      -> Stepped telescoping overlap rim (Z = 24.7..34.0 mm) with 4x reinforced
+//         radial M3 thumbscrew bosses at 12, 6, 3 & 9 o'clock (2.0 mm outer / 1.5 mm inner).
 //   3. Edge-On Vertical Pi Carrier Plate (Z = 24.7..59.0 mm; 0% supports!):
 //      -> 2.8 mm flat deck tilts effortlessly under the -X 45° wedge-lock (36 mm
 //         center tongue, 2.25 mm shelf, +0.42 mm tilt clearance) and bolts at +X
@@ -38,19 +39,28 @@
 //           * Witty Pi USB-C + charge LEDs face straight out (+Z), +26.5 mm above rim!
 //           * Witty Pi white JST-PH 2.0 exits +X directly toward the +X chute!
 //           * 2x 1.5 mm flat Witty Pi corner landing pads absorb USB-C push forces!
-//   4. Deep Wire-Free Tool-Less Cover (electronics_lid, Z = 24.7..64.7 mm):
-//      -> 40.0 mm tall (internal ceiling 62.4 mm, +1.9 mm clear over USB-C/HDMI
-//         shells). Zero wires attached; slides off in 5 seconds!
+//   4. Compact 0%-Support 2-Piece Snap-Together Stepped Cover (2A-Stepped
+//      Option A: lid_base_frame + lid_pi_hood + optional usbc_dust_plug,
+//      Z = 24.7..63.9 mm):
+//      -> Cuts lid volume by ~40% vs V2.3 full-height bucket with 0% SUPPORTS!
+//      -> Piece A (lid_base_frame): low 14.0 mm base rim & 4x radial M3 ears
+//         (12, 6, 3 & 9 o'clock) with a 45° chamfered seating window (0% supports!).
+//      -> Piece B (lid_pi_hood): slim 95.5 x 38.5 mm Pi/Witty/CSI ridge + sleek
+//         45° left DuPont ramp + 45° perimeter seating collar + 6x integral
+//         cantilever snap-fit clips (prints flat upside-down, 0% supports!).
+//      -> Exposes slim rear (+Z) USB-C port (17.5 x 6.8 mm, verified against UUGear
+//         WittyPi4L3V7.step), -X button access slot, passive TP4056 chimney vents
+//         (which also reveal Blue/Green charge LEDs), and optional usbc_dust_plug.
 //
-// Support-Free Build Plates (0% supports; every plate fits 180 x 180 mm+):
+// Support-Free Build Plates (0% supports on EVERY plate; fits 180 x 180 mm+):
 //   - Plate 1  (Matte Black):   shroud_tube
-//   - Plate 2  (PETG/PLA):      electronics_box + pi_carrier_plate + 3x thumbscrew_knob
-//   - Plate 2B (PETG/PLA):      electronics_lid (flat on closed roof)
+//   - Plate 2  (PETG/PLA):      electronics_box + pi_carrier_plate + 5x thumbscrew_knob
+//   - Plate 2B (PETG/PLA):      lid_base_frame + lid_pi_hood + usbc_dust_plug (150 x 157 mm!)
 //   - Plate 3  (White/Natural): diffuser_ring (0.6 mm snap-in)
 // ============================================================================
 
 /* [Render / Plate Selection] */
-render_part = "assembled"; // ["assembled", "assembled_open", "exploded", "plate_1_black_shroud", "plate_2_box_and_carrier", "plate_2b_lid", "plate_3_white_diffuser", "shroud_tube", "electronics_box", "pi_carrier_plate", "electronics_lid", "thumbscrew_knobs", "diffuser_ring"]
+render_part = "assembled"; // ["assembled", "assembled_open", "exploded", "plate_1_black_shroud", "plate_2_box_and_carrier", "plate_2b_lid", "plate_3_white_diffuser", "shroud_tube", "electronics_box", "pi_carrier_plate", "electronics_lid", "lid_base_frame", "lid_pi_hood", "usbc_dust_plug", "thumbscrew_knobs", "diffuser_ring"]
 
 /* [Sensus 820 Caliper Measurements] */
 // True barrel OD = 84.8 mm -> +1.0 mm easy FDM slip clearance
@@ -99,15 +109,40 @@ batt_floor_z = 12.5;
 carrier_z = 24.7;          // Outer shoulder height where lid skirt seats & pi_carrier_plate rests
 box_rim_z = 34.0;          // Top of stepped overlap rim (stays +8.8 mm BELOW Witty Pi PCB!)
 
-// Lid geometry (telescoping flush cover over Z = 24.7..34.0 mm rim)
+// Lid geometry (0%-support 2-piece snap-together 2A-Stepped drop-in cover over existing Z = 24.7..34.0 mm rim)
 lid_wall_t = 2.2;
-lid_fit_gap = 0.35;        // Per-side slip clearance between rim and lid skirt
-lid_roof_t = 2.3;
-lid_total_h = 40.0;        // Covers Z = 24.7..64.7 mm -> internal ceiling 62.4 mm (+1.9 mm over USB-C/HDMI shells!)
+lid_fit_gap = 0.35;        // Per-side slip clearance between rim and lid skirt (UNCHANGED for drop-in fit!)
+lid_roof_t = 2.2;
+lid_base_h = 14.0;         // Piece A (lid_base_frame) height (Z_box = 38.7 mm; inner 36.3 mm clears 34.0 rim & 34.5 pins!)
+lid_base_deck_t = 2.4;     // Piece A top deck thickness (1.4 mm 45° bevel seat + 1.0 mm vertical locking throat)
+lid_hood_seat_bevel = 1.4; // 45° load-bearing seating collar around Piece B (0% supports; transfers USB-C push into deck!)
+lid_hood_fit_gap = 0.25;   // Per-side assembly clearance between Piece A window & Piece B neck
+lid_total_h = 39.2;        // Piece B (lid_pi_hood) top (Z_box = 63.9 mm; inner ceiling 61.7 mm -> +1.8 mm over USB-C, +1.2 mm over HDMI!)
 lid_screw_z = 29.8;        // Radial M3 thumbscrew axis (5.1 mm above shoulder, safely above LiPo)
-// Local external 12 & 6 o'clock radial thumbscrew ear dimensions (keeps 90% of box at 75.0 mm!)
+// Local external 12 & 6 o'clock radial thumbscrew ear dimensions (UNCHANGED for box compatibility; stop at lid_base_h!)
 lid_ear_w = 16.0;          // Width along X (matches Ø15 mm thumbscrew knob)
 lid_ear_protrude = 4.0;    // Outward bump -> ±41.5 mm ONLY at X = ±8 mm (gives 2.0 mm outer & 1.5 mm inner boss walls!)
+
+// 2A-Stepped Pi/Witty/CSI Ridge & External USB-C Charging Port (verified against UUGear WittyPi4L3V7.step!)
+//   WittyPi4L3V7.step mapped to AquaTrack box frame (X_box = +24.5 - X_step, Z_box = 29.0 + Y_step):
+//     - J1 USB-C receptacle: X_box = +13.30 mm (±4.47), Z_box = 53.0..59.9 mm, center Y ≈ -6.35 mm (-7.85..-3.85 across extenders)
+//     - P6 JST-PH 2.0:       X_box = +21.14 mm (exits +X), Z_box = 48.10 mm (±4.5 mm), front Y up to +0.4 mm
+//     - K1 Push button:      X_box = -40.92 mm (exits -X), Z_box = 44.20 mm
+//     - D4/D5 Charge LEDs:   X_box = +22.75 mm, Z_box = 38.35 & 50.05 mm (Blue=CHRG, Green=FULL)
+//     - U5 TP4056 charger:   X_box = +9.62 mm,  Z_box = 38.00 mm (1.0-1.5 W linear heat during 1A charge)
+lid_ridge_x_min = -45.5;   // Inner -43.3 mm (+2.38 mm clear of -X K1 button at -40.92 mm)
+lid_ridge_x_max = 50.0;    // Inner +47.8 mm (+23.3 mm past Pi CSI +24.5; 9.8 mm vertical chimney over +X chute!)
+lid_ridge_y_min = -33.0;   // Inner -30.8 mm (+2.05 mm behind L-bracket wall -28.75 mm; inset clear of 6 o'clock ear!)
+lid_ridge_y_max = 5.5;     // Inner +3.3 mm  (+2.9 mm clear of tall-extender JST-PH & +3.3 mm roof margin around USB-C!)
+// Left 45° DuPont ramp covers Pins 1-20 (incl. Pins 2, 6, 12 @ X=-33.4..-13.4) while leaving right +Y wall 100% vertical for vents!
+lid_dupont_x_min = -39.0;  // Inner -36.8 mm (+3.4 mm past Pin 1 at -33.4 mm)
+lid_dupont_x_max = -4.0;   // Inner -6.2 mm  (+7.2 mm past Pin 12 at -13.4 mm; keeps X=+2..+24 vertical for exhaust vents!)
+lid_dupont_y_max = 28.0;   // Inner +25.8 mm (+3.55 mm clear of 45.0 mm bent female DuPont envelope at +22.25 mm)
+lid_usbc_cx = 13.30;       // Exact WittyPi4L3V7.step J1 USB-C center X
+lid_usbc_cy = -6.35;       // Exact WittyPi4L3V7.step J1 USB-C center Y (pi_pcb_y + 15.1 + 1.30)
+lid_usbc_w = 17.5;         // Clears straight & 90° USB-C plug boots so 6.5 mm metal blade clicks 100% home
+lid_usbc_h = 6.8;          // Slim height (halved from 13.0 mm; tight fit around standard ~6.0-6.5 mm USB-C boot!)
+lid_usbc_r = 2.4;          // Crisp USB-C capsule corner radius
 
 // Edge-On Vertical Pi Carrier Plate (V2.3 — mid-deck at Z = 24.7..27.5 mm + upright L-bracket to Z = 59.0 mm)
 // Rotates Pi Zero 2 W + 12 mm GPIO extender + Witty Pi 4 L3V7 + female DuPont wires 90° onto the 65 mm GPIO edge:
@@ -165,6 +200,28 @@ module rounded_rect_prism(w, d, h, r) {
                 cylinder(r = r, h = h);
         }
     }
+}
+
+// Rounded rectangular prism with optional 45° top edge bevel (clean exterior chamfers)
+module chamfered_rounded_rect(w, d, h, r, ch_top = 0) {
+    if (ch_top <= 0) {
+        rounded_rect_prism(w, d, h, r);
+    } else {
+        union() {
+            rounded_rect_prism(w, d, h - ch_top, r);
+            hull() {
+                translate([0, 0, h - ch_top - 0.01])
+                    rounded_rect_prism(w, d, 0.01, r);
+                translate([0, 0, h - 0.01])
+                    rounded_rect_prism(w - 2 * ch_top, d - 2 * ch_top, 0.01, max(0.6, r - ch_top));
+            }
+        }
+    }
+}
+
+// Rounded stadium slot extruded along Z (centered at XY=0)
+module stadium_slot(w, d, h, r) {
+    rounded_rect_prism(w, d, h, min(r, min(w, d) / 2 - 0.05));
 }
 
 // Hexagonal nut pocket (flat-to-flat = af; flats parallel to X axis, vertices along X)
@@ -349,23 +406,29 @@ module electronics_box() {
     rib_h = batt_floor_z - floor_t + 0.1;                         // 10.0 mm  (Z = 2.5..12.5 mm)
     ear_outer_y = box_outer_y/2 + lid_ear_protrude;               // 41.5 mm
     ear_rim_y = ear_outer_y - (lid_wall_t + lid_fit_gap);         // 38.95 mm
+    ear_outer_x = box_outer_x/2 + lid_ear_protrude;               // 75.0 mm (150 mm across 3 & 9 o'clock ears!)
+    ear_rim_x = ear_outer_x - (lid_wall_t + lid_fit_gap);         // 72.45 mm
     ear_rim_w = lid_ear_w - 2 * (lid_wall_t + lid_fit_gap);       // 10.9 mm boss width
 
     difference() {
         union() {
-            // 1. Hollowed main shell + local 12 & 6 o'clock thumbscrew ears + 45° ramp + stepped rim
+            // 1. Hollowed main shell + 4x radial thumbscrew ears (12, 6, 3 & 9 o'clock) + 45° ramp + stepped rim
             difference() {
                 union() {
                     // Lower full-width body (Z = 0..24.7 mm)
                     rounded_rect_prism(box_outer_x, box_outer_y, carrier_z, 3.0);
-                    // Local external lower ears at 12 & 6 o'clock (flush base for lid skirt ears!)
+                    // Local external lower ears at 12 & 6 o'clock (±Y) AND 3 & 9 o'clock (±X)
                     rounded_rect_prism(lid_ear_w, ear_outer_y * 2, carrier_z, 2.5);
+                    rounded_rect_prism(ear_outer_x * 2, lid_ear_w, carrier_z, 2.5);
                     // Upper stepped overlap rim (Z = 24.7..34.0 mm -> flush with electronics_lid!)
                     translate([0, 0, carrier_z - 0.1])
                         rounded_rect_prism(rim_outer_x, rim_outer_y, box_rim_z - carrier_z + 0.1, 2.2);
                     // Upper stepped radial M3 thumbscrew bosses at 12 & 6 o'clock (Y = ±32.75..±38.95 mm -> 6.2 mm thick!)
                     translate([0, 0, carrier_z - 0.1])
                         rounded_rect_prism(ear_rim_w, ear_rim_y * 2, box_rim_z - carrier_z + 0.1, 1.8);
+                    // Upper stepped radial M3 thumbscrew bosses at 3 & 9 o'clock (X = ±66.25..±72.45 mm -> 6.2 mm thick!)
+                    translate([0, 0, carrier_z - 0.1])
+                        rounded_rect_prism(ear_rim_x * 2, ear_rim_w, box_rim_z - carrier_z + 0.1, 1.8);
                 }
 
                 // Main lower interior (Z = 2.6..22.5 mm)
@@ -423,16 +486,16 @@ module electronics_box() {
                     cube([68.0, inner_y/2 - 32.2 + 0.1, carrier_z - 2.2 - floor_t + 0.1]);
             }
 
-            // 5. -X Self-Supporting 45° Wedge-Lock Catch (Z = 28.1..34.0 mm) trapping pi_carrier_plate's -X nose!
-            //    0.60 mm vertical tilt-in clearance (+0.42 mm margin at 5° tilt!) + 2.25 mm bottom shelf!
+            // 5. -X Self-Supporting 45° Wedge-Lock Catch (Z = 28.15..34.0 mm) trapping pi_carrier_plate's -X nose!
+            //    0.65 mm vertical tilt-in clearance (+0.47 mm margin at 5° tilt; avoids tangent to Z=28.10 M3 bore!)
             hull() {
-                translate([-rim_inner_x/2 - 0.2, -16.0, carrier_z + carrier_t + 0.60])
+                translate([-rim_inner_x/2 - 0.2, -16.0, carrier_z + carrier_t + 0.65])
                     cube([0.4, 32.0, 0.1]);
-                translate([-rim_inner_x/2 - 0.2, -16.0, carrier_z + carrier_t + 2.80])
+                translate([-rim_inner_x/2 - 0.2, -16.0, carrier_z + carrier_t + 2.85])
                     cube([2.4, 32.0, 0.1]);
             }
-            translate([-rim_inner_x/2 - 0.2, -16.0, carrier_z + carrier_t + 2.80])
-                cube([2.4, 32.0, box_rim_z - (carrier_z + carrier_t + 2.80)]);
+            translate([-rim_inner_x/2 - 0.2, -16.0, carrier_z + carrier_t + 2.85])
+                cube([2.4, 32.0, box_rim_z - (carrier_z + carrier_t + 2.85)]);
 
             // 6. 2x Right-Side Internal M3 Carrier Posts supporting pi_carrier_plate at Z = 24.7 mm
             //    (X = +56.5..+68.5 mm, Y = ±21..±31 mm -> leaves 42 mm wide-open center CSI & wire bay!)
@@ -482,8 +545,8 @@ module electronics_box() {
                 cube([m3_nut_af, 5.2 + m3_nut_af/2, m3_nut_h]);
         }
 
-        // F. 2x Radial M3 lid thumbscrew holes + top-entry captive M3 hex nut slots (X = 0, Z = 29.8 mm)
-        //    Boss thickness = 6.2 mm (Y = ±32.75..±38.95 -> 2.0 mm outer tension wall, 2.7 mm nut slot, 1.5 mm inner wall!)
+        // F. 4x Radial M3 lid thumbscrew holes + top-entry captive M3 hex nut slots (Z = 29.8 mm)
+        //    1) 12 & 6 o'clock (±Y, X = 0): Boss thickness = 6.2 mm (2.0 mm outer, 2.7 mm nut slot, 1.5 mm inner)
         for (sy = [-1, 1]) {
             translate([0, sy > 0 ? rim_inner_y/2 - 0.5 : -ear_rim_y - 0.5, lid_screw_z])
                 rotate([-90, 0, 0])
@@ -494,6 +557,19 @@ module electronics_box() {
                 lid_screw_z - m3_nut_snug_af/2
             ])
                 cube([m3_nut_snug_af, m3_nut_h, box_rim_z - (lid_screw_z - m3_nut_snug_af/2) + 0.5]);
+        }
+        //    2) 3 & 9 o'clock (±X, Y = 0): Boss thickness = 6.2 mm (2.0 mm outer, 2.7 mm nut slot, 1.5 mm inner)
+        //       On -X, bore clears through the 2.2 mm wedge-lock catch (leaving 14.3 mm solid wedge catch on each side!)
+        for (sx = [-1, 1]) {
+            translate([sx > 0 ? rim_inner_x/2 - 0.5 : -ear_rim_x - 0.5, 0, lid_screw_z])
+                rotate([0, 90, 0])
+                    cylinder(d = m3_hole_d, h = ear_rim_x - rim_inner_x/2 + (sx < 0 ? 3.5 : 1.0));
+            translate([
+                sx > 0 ? rim_inner_x/2 + 1.5 : -(rim_inner_x/2 + 1.5 + m3_nut_h),
+                -m3_nut_snug_af/2,
+                lid_screw_z - m3_nut_snug_af/2
+            ])
+                cube([m3_nut_h, m3_nut_snug_af, box_rim_z - (lid_screw_z - m3_nut_snug_af/2) + 0.5]);
         }
     }
 }
@@ -662,40 +738,293 @@ module pi_carrier_plate() {
 }
 
 // ============================================================================
-// PART 4: Deep Wire-Free Tool-Less Cover (142 x 75 x 40.0 mm — 100% Closed)
+// PART 4A & 4B: 0%-Support 2-Piece Snap-Together 2A-Stepped Cover (Drop-In!)
 // ============================================================================
-// Telescoping flush cover (Z = 24.7..64.7 mm) with ZERO wires attached!
-// Secured by 2x radial M3 thumbscrews (12 & 6 o'clock) — twists off in 5 seconds
-// in the garage to expose Witty Pi 4 L3V7's upward-facing (+Z) USB-C charging port!
-// Prints upside-down flat on its closed roof at Z=0 with 0% supports!
-module electronics_lid() {
+// 100% support-free drop-in replacement for the V2.3 full-height bucket lid —
+// reuses existing electronics_box, pi_carrier_plate, 2x knurled M3 thumbscrews,
+// and all wiring untouched while cutting lid volume by ~40%!
+//
+// Shared helper: exact 45° beveled profile of the T-shaped Pi ridge + DuPont
+// neck window (convex union of ridge & DuPont rectangles -> crisp 45° faces!).
+module _hood_neck_prism(expand, z0, h) {
+    ridge_w = lid_ridge_x_max - lid_ridge_x_min;        // 95.5 mm
+    ridge_d = lid_ridge_y_max - lid_ridge_y_min;        // 38.5 mm
+    ridge_cx = (lid_ridge_x_min + lid_ridge_x_max) / 2; // +2.25 mm
+    ridge_cy = (lid_ridge_y_min + lid_ridge_y_max) / 2; // -13.75 mm
+
+    dup_y_min = lid_ridge_y_max - 5.0;                  // +0.5 mm (overlaps cleanly into Pi ridge)
+    dup_w = lid_dupont_x_max - lid_dupont_x_min;        // 35.0 mm
+    dup_d = lid_dupont_y_max - dup_y_min;               // 27.5 mm
+    dup_cx = (lid_dupont_x_min + lid_dupont_x_max) / 2; // -21.5 mm
+    dup_cy = (dup_y_min + lid_dupont_y_max) / 2;        // +14.25 mm
+
+    translate([ridge_cx, ridge_cy, z0])
+        rounded_rect_prism(ridge_w + 2 * expand, ridge_d + 2 * expand, h, max(1.0, 3.0 + expand));
+    translate([dup_cx, dup_cy, z0])
+        rounded_rect_prism(dup_w + 2 * expand, dup_d + 2 * expand, h, max(1.0, 2.5 + expand));
+}
+
+// Exact 45° conical bevel transition between expand_bot (at z0) and expand_top (at z0 + h)
+module _hood_neck_bevel(expand_bot, expand_top, z0, h) {
+    ridge_w = lid_ridge_x_max - lid_ridge_x_min;
+    ridge_d = lid_ridge_y_max - lid_ridge_y_min;
+    ridge_cx = (lid_ridge_x_min + lid_ridge_x_max) / 2;
+    ridge_cy = (lid_ridge_y_min + lid_ridge_y_max) / 2;
+
+    dup_y_min = lid_ridge_y_max - 5.0;
+    dup_w = lid_dupont_x_max - lid_dupont_x_min;
+    dup_d = lid_dupont_y_max - dup_y_min;
+    dup_cx = (lid_dupont_x_min + lid_dupont_x_max) / 2;
+    dup_cy = (dup_y_min + lid_dupont_y_max) / 2;
+
+    hull() {
+        translate([ridge_cx, ridge_cy, z0])
+            rounded_rect_prism(ridge_w + 2 * expand_bot, ridge_d + 2 * expand_bot, 0.02, max(1.0, 3.0 + expand_bot));
+        translate([ridge_cx, ridge_cy, z0 + h - 0.02])
+            rounded_rect_prism(ridge_w + 2 * expand_top, ridge_d + 2 * expand_top, 0.02, max(1.0, 3.0 + expand_top));
+    }
+    hull() {
+        translate([dup_cx, dup_cy, z0])
+            rounded_rect_prism(dup_w + 2 * expand_bot, dup_d + 2 * expand_bot, 0.02, max(1.0, 2.5 + expand_bot));
+        translate([dup_cx, dup_cy, z0 + h - 0.02])
+            rounded_rect_prism(dup_w + 2 * expand_top, dup_d + 2 * expand_top, 0.02, max(1.0, 2.5 + expand_top));
+    }
+}
+
+// PART 4A: Low-Profile Base Rim Frame (150 x 83 x 14.0 mm — 0% SUPPORTS!)
+// Prints upside-down flat on its Z_lid = 14.0 mm top deck face at Z_print = 0.
+// Every internal & external angle is <= 45° (zero supports anywhere!).
+module lid_base_frame() {
     cavity_x = box_outer_x - 2 * lid_wall_t;                      // 137.6 mm (+0.35 mm/side over 136.9 rim)
     cavity_y = box_outer_y - 2 * lid_wall_t;                      // 70.6 mm  (+0.35 mm/side over 69.9 rim)
     ear_outer_y = box_outer_y/2 + lid_ear_protrude;               // 41.5 mm
     ear_cav_y = ear_outer_y - lid_wall_t;                         // 39.3 mm  (+0.35 mm over 38.95 ear rim)
+    ear_outer_x = box_outer_x/2 + lid_ear_protrude;               // 75.0 mm (150 mm across ±X ears!)
+    ear_cav_x = ear_outer_x - lid_wall_t;                         // 72.8 mm  (+0.35 mm over 72.45 ear rim)
     ear_cav_w = lid_ear_w - 2 * lid_wall_t;                       // 11.6 mm  (+0.35 mm/side over 10.9 ear rim)
     hole_z_local = lid_screw_z - carrier_z;                       // 5.1 mm up from skirt bottom
+    deck_bot_z = lid_base_h - lid_base_deck_t;                    // 11.6 mm (Z_box = 36.3 mm -> +2.3 mm clear of rim!)
+    seat_bot_z = lid_base_h - lid_hood_seat_bevel;                // 12.6 mm (1.4 mm 45° funnel seat + 1.0 mm throat!)
 
     difference() {
         union() {
-            // Closed main outer shell (142 x 75 x 40.0 mm -> flush with electronics_box!)
-            rounded_rect_prism(box_outer_x, box_outer_y, lid_total_h, 3.0);
-            // Local matching 12 & 6 o'clock thumbscrew ears (16 mm wide -> flush with box ears!)
-            rounded_rect_prism(lid_ear_w, ear_outer_y * 2, lid_total_h, 2.5);
+            // 1. Low-profile outer skirt & flat wing deck (142 x 75 x 14.0 mm; crisp 1.0 mm 45° edge bevel)
+            chamfered_rounded_rect(box_outer_x, box_outer_y, lid_base_h, 3.0, ch_top = 1.0);
+            // 2. Local 12 & 6 o'clock (±Y) AND 3 & 9 o'clock (±X) thumbscrew ears — STOP cleanly at lid_base_h!
+            chamfered_rounded_rect(lid_ear_w, ear_outer_y * 2, lid_base_h, 2.5, ch_top = 1.0);
+            chamfered_rounded_rect(ear_outer_x * 2, lid_ear_w, lid_base_h, 2.5, ch_top = 1.0);
         }
 
-        // Main deep interior cavity (leaves 2.3 mm solid front roof -> ceiling Z = 62.4 mm, +1.9 mm over USB-C!)
+        // A. Base skirt cavity clearing existing 9.3 mm box rim & exposed 40-pin male tips (ceiling Z_lid = 11.6 mm)
         translate([0, 0, -0.1])
-            rounded_rect_prism(cavity_x, cavity_y, lid_total_h - lid_roof_t + 0.1, 2.2);
+            rounded_rect_prism(cavity_x, cavity_y, deck_bot_z + 0.1, 2.2);
 
-        // Local ear skirt pockets clearing the 12 & 6 o'clock radial nut bosses
+        // B. Local ear skirt pockets clearing all 4x 9.3 mm radial M3 nut bosses (Z_lid = 0..10.2 mm -> 3.8 mm cap!)
         translate([0, 0, -0.1])
-            rounded_rect_prism(ear_cav_w, ear_cav_y * 2, lid_total_h - lid_roof_t + 0.1, 1.8);
+            rounded_rect_prism(ear_cav_w, ear_cav_y * 2, (box_rim_z - carrier_z) + 1.0, 1.8);
+        translate([0, 0, -0.1])
+            rounded_rect_prism(ear_cav_x * 2, ear_cav_w, (box_rim_z - carrier_z) + 1.0, 1.8);
 
-        // 2x Radial M3 thumbscrew clearance holes at 12 & 6 o'clock (X = 0, Z_local = 5.1 mm)
+        // C. Straight vertical snap-locking throat through lower 1.0 mm of deck (Z_lid = 11.4..12.65 mm)
+        _hood_neck_prism(lid_hood_fit_gap, deck_bot_z - 0.2, seat_bot_z - deck_bot_z + 0.25);
+
+        // D. Matching 45° chamfered load-bearing funnel seat (Z_lid = 12.6..14.05 mm; prints 45° inward = 0% supports!)
+        _hood_neck_bevel(lid_hood_fit_gap, lid_hood_fit_gap + lid_hood_seat_bevel + 0.05, seat_bot_z, lid_hood_seat_bevel + 0.05);
+
+        // E. 4x Radial M3 thumbscrew clearance holes at 12 & 6 o'clock (±Y) and 3 & 9 o'clock (±X) at Z_lid = 5.1 mm
         translate([0, -ear_outer_y - 1.0, hole_z_local])
             rotate([-90, 0, 0])
                 cylinder(d = m3_hole_d, h = ear_outer_y * 2 + 2.0);
+        translate([-ear_outer_x - 1.0, 0, hole_z_local])
+            rotate([0, 90, 0])
+                cylinder(d = m3_hole_d, h = ear_outer_x * 2 + 2.0);
+    }
+}
+
+// 0%-support elastic cantilever snap-fit barb protruding outward in +X from a vertical wall at X = 0
+// (Z_lid coordinate frame: root near Z = 18.0 mm, locking barb ledge at Z = 11.45 mm under deck_bot_z = 11.6 mm,
+//  45° top barb flare -> 0% supports upside-down, 28° gentle lead-in ramp to tip_z!)
+module _snap_clip_barb(clip_w, barb_out, deck_bot_z, tip_z) {
+    // Profile in X-Z plane (X=0 is wall outer face, X>0 protrudes outward; extruded along Y by clip_w)
+    // Print orientation is upside-down (-Z_lid = +Z_print):
+    //   - Z_lid = deck_bot_z - 0.15 -> deck_bot_z - 0.15 - barb_out : exact 45° outward flare (0% supports!)
+    //   - 0.35 mm flat land -> smooth lead-in ramp tapering back to X = -0.35 at tip_z
+    z_ledge = deck_bot_z - 0.15;
+    z_peak_hi = z_ledge - barb_out;
+    z_peak_lo = max(tip_z + 0.7, z_peak_hi - 0.35);
+    rotate([90, 0, 0])
+        linear_extrude(height = clip_w, center = true)
+            polygon([
+                [-1.3, deck_bot_z + 0.8],
+                [ 0.0, deck_bot_z + 0.8],
+                [ 0.0, z_ledge],
+                [ barb_out, z_peak_hi],
+                [ barb_out, z_peak_lo],
+                [-0.25, tip_z],
+                [-1.3, tip_z]
+            ]);
+}
+
+// PART 4B: Compact Pi/Witty/CSI Ridge Hood w/ 45° DuPont Ramp & Snap Clips (0% SUPPORTS!)
+// Prints upside-down flat on its rear USB-C roof (Z_lid = 39.2 mm -> Z_print = 0).
+// Drops into lid_base_frame's 45° seat from +Z and snaps behind the underside of the 2.4 mm deck!
+module lid_pi_hood() {
+    ridge_w = lid_ridge_x_max - lid_ridge_x_min;        // 95.5 mm
+    ridge_d = lid_ridge_y_max - lid_ridge_y_min;        // 38.5 mm
+    ridge_cx = (lid_ridge_x_min + lid_ridge_x_max) / 2; // +2.25 mm
+    ridge_cy = (lid_ridge_y_min + lid_ridge_y_max) / 2; // -13.75 mm
+
+    dup_y_min = lid_ridge_y_max - 5.0;                  // +0.5 mm
+    dup_w = lid_dupont_x_max - lid_dupont_x_min;        // 35.0 mm
+    dup_d = lid_dupont_y_max - dup_y_min;               // 27.5 mm
+    dup_cx = (lid_dupont_x_min + lid_dupont_x_max) / 2; // -21.5 mm
+    dup_cy = (dup_y_min + lid_dupont_y_max) / 2;        // +14.25 mm
+
+    deck_bot_z = lid_base_h - lid_base_deck_t;          // 11.6 mm
+    seat_bot_z = lid_base_h - lid_hood_seat_bevel;      // 12.6 mm
+    collar_top_z = lid_base_h + lid_hood_seat_bevel;    // 15.4 mm
+    ramp_top_z = lid_total_h - 1.2;                     // 38.0 mm (right below 1.2 mm roof chamfer)
+    ramp_bot_z = ramp_top_z - (lid_dupont_y_max - lid_ridge_y_max); // 15.5 mm -> exact 45.0° slope!
+
+    // 5x Rim-free snap-clip locations [x, y, rot_z_deg, clip_w, barb_out, tip_z]:
+    //   - 4x full-flex clips on wide-open vertical walls (tip_z = 8.8 mm, +6.0 mm above pi_carrier_plate)
+    //   - 1x short-tip clip on -Y wall (tip_z = 9.75 mm, +0.45 mm clear ABOVE 9.3 mm box rim!)
+    snap_clips = [
+        [lid_ridge_x_min, -20.0, 180, 8.0, 0.70, 8.8],  // -X Pi ridge wall (below K1 button)
+        [lid_ridge_x_max, -22.0,   0, 8.0, 0.70, 8.8],  // +X Pi ridge wall (beside +X chute)
+        [ 36.0, lid_ridge_y_max,  90, 8.0, 0.70, 8.8],  // +Y vertical Pi wall (right of vents)
+        [lid_dupont_x_min, 16.5, 180, 8.0, 0.70, 8.8],  // -X vertical DuPont ramp side wall
+        [-22.0, lid_ridge_y_min, -90, 8.0, 0.55, 9.75], // -Y Pi ridge wall left (clears 9.3 mm box rim!)
+        [ 28.0, lid_ridge_y_min, -90, 8.0, 0.55, 9.75]  // -Y Pi ridge wall right (clears 9.3 mm box rim!)
+    ];
+
+    difference() {
+        union() {
+            // 1. Main Pi/Witty/CSI vertical ridge (95.5 x 38.5 mm, Z_lid = 15.4..39.2 mm; 1.2 mm 45° roof bevel)
+            translate([ridge_cx, ridge_cy, collar_top_z - 0.1])
+                chamfered_rounded_rect(ridge_w, ridge_d, lid_total_h - (collar_top_z - 0.1), 3.0, ch_top = 1.2);
+
+            // 2. Left 45° DuPont clearance wedge (X = -39.0..-4.0, Y = +0.5..+28.0, exact 45.0° slope -> 0% supports!)
+            hull() {
+                translate([dup_cx, lid_ridge_y_max - 2.5, ramp_top_z - 0.1])
+                    rounded_rect_prism(dup_w, 5.0, 0.1, 2.5);
+                translate([dup_cx, dup_cy, ramp_bot_z])
+                    rounded_rect_prism(dup_w, dup_d, 0.1, 2.5);
+            }
+            translate([dup_cx, dup_cy, collar_top_z - 0.1])
+                rounded_rect_prism(dup_w, dup_d, ramp_bot_z - collar_top_z + 0.15, 2.5);
+
+            // 3. Double-45° perimeter load-bearing seating collar (0% supports upside-down!)
+            //    a) Upper 45° flare outward (Z_lid = 15.4 -> 14.0 mm, expand 0 -> +1.4 mm)
+            _hood_neck_bevel(lid_hood_seat_bevel, 0.0, lid_base_h, lid_hood_seat_bevel);
+            //    b) Lower 45° seating taper inward (Z_lid = 14.0 -> 12.6 mm, nests into lid_base_frame's 45° funnel!)
+            _hood_neck_bevel(0.0, lid_hood_seat_bevel, seat_bot_z, lid_hood_seat_bevel);
+            //    c) Straight 1.0 mm vertical locking throat (Z_lid = 11.6..12.6 mm)
+            _hood_neck_prism(0.0, deck_bot_z, seat_bot_z - deck_bot_z + 0.05);
+
+            // 4. 6x Integral 0%-support elastic cantilever snap-fit clips around all 4 sides
+            for (c = snap_clips) {
+                translate([c[0], c[1], 0])
+                    rotate([0, 0, c[2]])
+                        _snap_clip_barb(c[3], c[4], deck_bot_z, c[5]);
+            }
+        }
+
+        // --- Interior Cavities (contiguous, <= 45° everywhere -> 0% supports!) ---
+        // A. Main Pi/Witty/CSI cavity (ceiling Z_lid = 37.0 -> Z_box = 61.7 mm; +1.8 mm over USB-C, +1.2 mm over HDMI!)
+        translate([ridge_cx, ridge_cy, deck_bot_z - 4.0])
+            rounded_rect_prism(ridge_w - 2 * lid_wall_t, ridge_d - 2 * lid_wall_t, (lid_total_h - lid_roof_t) - (deck_bot_z - 4.0), 2.0);
+
+        // B. Left 45° DuPont ramp interior cavity (parallel 45° ceiling -> +4.85 mm clear over bent DuPont wires!)
+        //    Merges cleanly into Pi ridge cavity with zero internal divider wall!
+        hull() {
+            translate([dup_cx, lid_ridge_y_max - 2.5, ramp_top_z - 3.1])
+                rounded_rect_prism(dup_w - 2 * lid_wall_t, 5.0, 0.1, 1.6);
+            translate([dup_cx, dup_cy, ramp_bot_z - 3.1])
+                rounded_rect_prism(dup_w - 2 * lid_wall_t, dup_d - 2 * lid_wall_t, 0.1, 1.6);
+        }
+        translate([dup_cx, dup_cy, deck_bot_z - 4.0])
+            rounded_rect_prism(dup_w - 2 * lid_wall_t, dup_d - 2 * lid_wall_t, (ramp_bot_z - 3.0) - (deck_bot_z - 4.0), 1.6);
+
+        // C. Side relief slots flanking each snap-clip cantilever (1.0 mm wide up to Z_lid = 16.8 mm -> 6.15 mm elastic lever arm!)
+        for (c = snap_clips) {
+            translate([c[0], c[1], 0])
+                rotate([0, 0, c[2]])
+                    for (sy = [-1, 1]) {
+                        translate([-lid_wall_t - 0.5, sy * (c[3]/2 + 0.5), deck_bot_z - 4.0])
+                            cube([lid_wall_t + lid_hood_seat_bevel + 1.5, 1.0, 16.8 - (deck_bot_z - 4.0)]);
+                    }
+        }
+
+        // --- External Charging, Button & Thermal Vent Features ---
+        // D. Exposed slim rear (+Z) USB-C stadium cutout (17.5 x 6.8 mm @ X=+13.30, Y=-6.35) + 1.0 mm outer lead-in chamfer
+        translate([lid_usbc_cx, lid_usbc_cy, lid_total_h - lid_roof_t - 0.5])
+            stadium_slot(lid_usbc_w, lid_usbc_h, lid_roof_t + 1.0, lid_usbc_r);
+        hull() {
+            translate([lid_usbc_cx, lid_usbc_cy, lid_total_h - 1.0])
+                stadium_slot(lid_usbc_w, lid_usbc_h, 0.05, lid_usbc_r);
+            translate([lid_usbc_cx, lid_usbc_cy, lid_total_h + 0.05])
+                stadium_slot(lid_usbc_w + 2.0, lid_usbc_h + 2.0, 0.05, lid_usbc_r + 1.0);
+        }
+
+        // E. Left (-X) tactile push-button access slot aligned with Witty Pi K1 (Z_box = 44.2 -> Z_lid = 19.5 mm)
+        translate([lid_ridge_x_min - 0.5, lid_usbc_cy, 44.2 - carrier_z])
+            rotate([0, 90, 0])
+                stadium_slot(4.0, 7.5, lid_wall_t + 1.2, 2.0);
+
+        // F. Passive TP4056 Chimney Cooling Vents (1.0-1.5 W linear heat from U5 @ X=+9.6, Z_box=38 mm)
+        //    1) Bottom (-Y) intake slots (drip-proof 6 o'clock flank, Z_lid = 19.0..33.0 mm -> 0% overhangs!)
+        for (vx = [-2.0, 3.5, 9.0, 14.5, 20.0]) {
+            translate([vx, lid_ridge_y_min - 0.5, 26.0])
+                rotate([-90, 0, 0])
+                    stadium_slot(2.4, 14.0, lid_wall_t + 1.2, 1.2);
+        }
+        //    2) Top (+Y) vertical exhaust & charge-LED view slots (X = +2..+24 mm, completely clear of left DuPont ramp!)
+        for (vx = [2.0, 7.5, 13.0, 18.5, 24.0]) {
+            translate([vx, lid_ridge_y_max - lid_wall_t - 0.6, 26.0])
+                rotate([-90, 0, 0])
+                    stadium_slot(2.4, 14.0, lid_wall_t + 1.2, 1.2);
+        }
+    }
+}
+
+// Assembled 2-piece lid convenience wrapper (for assembled / exploded previews)
+module electronics_lid() {
+    lid_base_frame();
+    lid_pi_hood();
+}
+
+// ============================================================================
+// PART 4C: Optional Snap-In USB-C Dust Plug (Prints Flat on Plate 2B, 0% Sup!)
+// ============================================================================
+// Press-fits cleanly into the 17.5 x 6.8 mm rear USB-C port between garage
+// charges (stops >1.0 mm clear of Witty Pi's USB-C metal shell). Delete in your
+// slicer if you prefer leaving the charging port open.
+module usbc_dust_plug() {
+    plug_w = lid_usbc_w - 0.45;  // 17.05 mm (0.225 mm/side slip fit)
+    plug_h = lid_usbc_h - 0.45;  // 6.35 mm
+    plug_r = lid_usbc_r - 0.25;  // 2.15 mm
+    flange_t = 1.4;
+    stem_h = 2.8;                // Penetrates 2.2 mm roof + 0.6 mm grip, staying >1.0 mm clear of J1 USB-C!
+
+    difference() {
+        union() {
+            // Outer flush flange with subtle fingernail lift edge
+            chamfered_rounded_rect(lid_usbc_w + 3.2, lid_usbc_h + 3.2, flange_t, lid_usbc_r + 1.2, ch_top = 0.4);
+            // Tapered stadium stem
+            translate([0, 0, flange_t - 0.1])
+                chamfered_rounded_rect(plug_w, plug_h, stem_h + 0.1, plug_r, ch_top = 0.6);
+            // 2x Gentle friction-fit retention ribs on ±X ends (0.20 mm radial snap interference)
+            for (sx = [-1, 1]) {
+                translate([sx * (plug_w/2 - 0.05), 0, flange_t + 1.2])
+                    rotate([90, 0, 0])
+                        cylinder(d = 0.7, h = 2.0, center = true, $fn = 16);
+            }
+        }
+        // Small 45° chamfered fingernail pry notch on -X flange edge (0% overhang!)
+        translate([-(lid_usbc_w + 3.2)/2 - 0.1, 0, 0])
+            rotate([0, 45, 0])
+                cube([1.6, 3.6, 1.6], center = true);
     }
 }
 
@@ -737,9 +1066,9 @@ module thumbscrew_knob() {
 }
 
 module thumbscrew_knobs_set() {
-    // 3x knobs: 2x for electronics_lid (top & bottom) + 1x optional for 6 o'clock meter clamp!
-    for (i = [-1, 0, 1]) {
-        translate([0, i * 20.0, 0])
+    // 5x knobs: 4x for electronics_lid (12, 6, 3 & 9 o'clock) + 1x optional for 6 o'clock meter clamp!
+    for (i = [-2 : 2]) {
+        translate([0, i * 17.2, 0])
             thumbscrew_knob();
     }
 }
@@ -768,25 +1097,35 @@ module plate_1_black_shroud() {
 }
 
 module plate_2_box_and_carrier() {
-    // PLATE 2 (PETG/PLA): Compact 152 x 156 mm footprint (fits EVERY 180 x 180 mm+ bed with huge margin!)
-    //   1. electronics_box  (142 x 83 x 34.0 mm) — flat on floor at Z=0
+    // PLATE 2 (PETG/PLA): Compact 152 x 167 mm footprint (fits EVERY 180 x 180 mm+ bed with generous margin!)
+    //   1. electronics_box  (150 x 83 x 34.0 mm incl. 4x radial ears) — flat on floor at Z=0
     //   2. pi_carrier_plate (131.5 x 64.5 x 34.3 mm) — flat on underside at Z=0 (0% supports!)
-    //   3. 3x thumbscrew_knob (15 mm OD x 5 mm) — flat on base at Z=0
-    translate([-5, 38, 0])
+    //   3. 5x thumbscrew_knob (15 mm OD x 5 mm) — flat on base at Z=0 (4x lid + 1x optional clamp)
+    translate([0, 41, 0])
         electronics_box();
 
-    translate([-10, -44, 0])
+    translate([-10, -45, 0])
         pi_carrier_plate();
 
-    translate([68, -44, 0])
+    translate([67, -43, 0])
         thumbscrew_knobs_set();
 }
 
 module plate_2b_lid() {
-    // PLATE 2B (PETG/PLA): 142 x 83 x 40.0 mm — electronics_lid flipped flat on closed roof at Z=0!
-    translate([0, 0, lid_total_h])
+    // PLATE 2B (PETG recommended; 100% 0% SUPPORTS! Compact 150 x 157 mm footprint — fits 180 x 180 mm+ beds!):
+    //   1. lid_base_frame  (150 x 83 x 14.0 mm incl. 4x radial ears) — upside-down flat on Z_lid=14.0 deck at Z=0
+    //   2. lid_pi_hood     (98.3 x 63.8 x 30.4 mm) — upside-down flat on rear USB-C roof at Z=0
+    //   3. usbc_dust_plug  (20.7 x 10.0 x 4.2 mm) — optional press-fit dust cap flat at Z=0
+    translate([0, 42, lid_base_h])
         rotate([180, 0, 0])
-            electronics_lid();
+            lid_base_frame();
+
+    translate([-16, -44, lid_total_h])
+        rotate([180, 0, 0])
+            lid_pi_hood();
+
+    translate([54, -44, 0])
+        usbc_dust_plug();
 }
 
 module plate_3_white_diffuser() {
@@ -817,14 +1156,24 @@ module ghost_edge_on_pi_stack() {
     color("#eab308")
         translate([pi_offset_x - 25.4, pi_pcb_y + 20.1, pi_z0 + 1.5])
             cube([50.8, pi_stack_pins_h - 20.1, 4.0]);
-    // 5. Witty Pi USB-C charging port pointing straight UP (+Z, +1.5 mm overhang at +X side)
+    // 5. Witty Pi J1 USB-C charging port (exact UUGear WittyPi4L3V7.step: X_box=+13.30 ±4.47, Z_box=53.0..59.9)
     color("#94a3b8")
-        translate([pi_offset_x + 15.0, pi_pcb_y + 15.1, pi_z0 + pi_board_w - 6.0])
-            cube([9.0, 3.5, 7.5]);
-    // 6. Witty Pi white JST-PH 2.0 battery socket pointing RIGHT (+X)
+        translate([pi_offset_x + pi_board_l/2 - 11.20 - 4.47, pi_pcb_y + 15.1 - 0.53, pi_z0 + 24.0])
+            cube([8.94, 3.71, 6.90]);
+    // 6. Witty Pi P6 white JST-PH 2.0 battery socket (exact STEP: X_box=+21.14, Z_box=48.10 ±4.5, pointing +X)
     color("#f8fafc")
-        translate([pi_offset_x + pi_board_l/2 - 6.0, pi_pcb_y + 15.1, pi_z0 + 7.0])
-            cube([8.0, 5.5, 7.5]);
+        translate([pi_offset_x + pi_board_l/2 - 6.0, pi_pcb_y + 15.1, pi_z0 + 19.10 - 3.75])
+            cube([8.0, 5.55, 7.5]);
+    // 6b. Witty Pi K1 right-angle push button (exact STEP: X_box=-40.92, Z_box=44.20) & D4/D5 Blue/Green charge LEDs
+    color("#e2e8f0")
+        translate([pi_offset_x - pi_board_l/2 - 0.45, pi_pcb_y + 15.1, pi_z0 + 15.20 - 2.0])
+            cube([3.5, 1.8, 4.0]);
+    color("#3b82f6")
+        translate([pi_offset_x + pi_board_l/2 - 1.75 - 0.6, pi_pcb_y + 15.1, pi_z0 + 21.05 - 1.0])
+            cube([1.2, 0.9, 2.0]);
+    color("#22c55e")
+        translate([pi_offset_x + pi_board_l/2 - 1.75 - 0.6, pi_pcb_y + 15.1, pi_z0 + 9.35 - 1.0])
+            cube([1.2, 0.9, 2.0]);
     // 7. Translucent amber clearance envelope for plugged-in female DuPont housings + bent wires (45.0 mm!)
     color("#f59e0b", 0.40)
         translate([pi_offset_x - 25.4, pi_pcb_y + pi_stack_pins_h, pi_z0 + 1.0])
@@ -840,6 +1189,11 @@ if (render_part == "assembled") {
     color("#f59e0b") for (sy = [-1, 1]) {
         translate([0, sy * (box_outer_y/2 + lid_ear_protrude), total_shroud_h + lid_screw_z])
             rotate([sy > 0 ? -90 : 90, 0, 0])
+                thumbscrew_knob();
+    }
+    color("#f59e0b") for (sx = [-1, 1]) {
+        translate([sx * (box_outer_x/2 + lid_ear_protrude), 0, total_shroud_h + lid_screw_z])
+            rotate([0, sx > 0 ? 90 : -90, 0])
                 thumbscrew_knob();
     }
     color("#ffffff", 0.80) translate([0, 0, total_shroud_h - 5.0 - neopixel_pocket_h + 0.3]) diffuser_ring();
@@ -898,7 +1252,7 @@ if (render_part == "assembled") {
     translate([0, 0, pi_z])
         ghost_edge_on_pi_stack();
 
-    // 8. Wire-free tool-less electronics lid (40.0 mm tall) + 2x knurled M3 thumbscrews (12 & 6 o'clock)
+    // 8. 0%-support 2-piece stepped electronics lid + 4x knurled M3 thumbscrews (12, 6, 3 & 9 o'clock)
     lid_z = box_z + 236;
     color("#475569") translate([0, 0, lid_z]) electronics_lid();
     color("#f59e0b") for (sy = [-1, 1]) {
@@ -906,13 +1260,36 @@ if (render_part == "assembled") {
             rotate([sy > 0 ? -90 : 90, 0, 0])
                 thumbscrew_knob();
     }
+    color("#f59e0b") for (sx = [-1, 1]) {
+        translate([sx * (box_outer_x/2 + lid_ear_protrude + 10.0), 0, lid_z + (lid_screw_z - carrier_z)])
+            rotate([0, sx > 0 ? 90 : -90, 0])
+                thumbscrew_knob();
+    }
 
 } else if (render_part == "plate_1_black_shroud" || render_part == "shroud_tube") {
     plate_1_black_shroud();
 } else if (render_part == "plate_2_box_and_carrier") {
     plate_2_box_and_carrier();
-} else if (render_part == "plate_2b_lid" || render_part == "electronics_lid") {
+} else if (render_part == "plate_2b_lid") {
     plate_2b_lid();
+} else if (render_part == "electronics_lid") {
+    // 0%-support printable 2-piece lid pair (lid_base_frame + lid_pi_hood flat on Z=0)
+    translate([0, 42, lid_base_h])
+        rotate([180, 0, 0])
+            lid_base_frame();
+    translate([-16, -44, lid_total_h])
+        rotate([180, 0, 0])
+            lid_pi_hood();
+} else if (render_part == "lid_base_frame") {
+    translate([0, 0, lid_base_h])
+        rotate([180, 0, 0])
+            lid_base_frame();
+} else if (render_part == "lid_pi_hood") {
+    translate([0, 0, lid_total_h])
+        rotate([180, 0, 0])
+            lid_pi_hood();
+} else if (render_part == "usbc_dust_plug") {
+    usbc_dust_plug();
 } else if (render_part == "plate_3_white_diffuser" || render_part == "diffuser_ring") {
     plate_3_white_diffuser();
 } else if (render_part == "electronics_box") {
