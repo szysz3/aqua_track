@@ -643,8 +643,10 @@ def check_wittypi_init_script(
     if not match:
         return f"{init_path} does not invoke daemon.sh"
     daemon_path = Path(match.group(1))
-    if str(daemon_path).startswith("/tmp/") or not daemon_path.exists():
-        expected = f"{wittypi_dir}/daemon.sh" if wittypi_dir else "<wittypi_dir>/daemon.sh"
+    expected_daemon = wittypi_dir / "daemon.sh" if wittypi_dir else None
+    is_expected = expected_daemon is not None and daemon_path == expected_daemon
+    if not daemon_path.exists() or (str(daemon_path).startswith("/tmp/") and not is_expected):
+        expected = str(expected_daemon) if expected_daemon else "<wittypi_dir>/daemon.sh"
         return (
             f"{init_path} points to broken path '{daemon_path}' (expected '{expected}')"
         )
