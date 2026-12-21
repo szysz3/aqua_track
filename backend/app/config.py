@@ -123,12 +123,9 @@ class Settings:
         default_factory=lambda: max(0, int(os.getenv("LLM_TRANSIENT_RETRIES", "1")))
     )
 
-    # Default alert / leak thresholds (used to seed initial DB calibration row)
+    # Default daily usage alert threshold (used to seed initial DB calibration row)
     default_daily_threshold_m3: float = field(
         default_factory=lambda: float(os.getenv("DEFAULT_DAILY_THRESHOLD_M3", "4.5"))
-    )
-    default_leak_flow_lph: float = field(
-        default_factory=lambda: float(os.getenv("DEFAULT_LEAK_FLOW_LPH", "3.0"))
     )
 
     # Default asymmetric NeoPixel indices (avoids direct specular ring reflection on Sensus 820 glass)
@@ -140,7 +137,6 @@ class Settings:
     def default_calibration_overrides(self) -> Dict[str, Any]:
         return {
             "daily_threshold_m3": self.default_daily_threshold_m3,
-            "continuous_leak_lph": self.default_leak_flow_lph,
             "active_led_indices": list(self.default_active_leds),
             "led_brightness": self.default_led_brightness,
         }

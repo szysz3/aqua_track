@@ -4,7 +4,7 @@
 # Exposes Sensus 820 optical water meter telemetry, streamlined water billing
 # (daily + manual-reset billing cycle since last payment; default 7.18 PLN/m³
 # gross tariff managed in HA Settings -> Helpers), the latest processed OCR
-# meter photo (`image.aquatrack_last_ocr_photo`), and mobile leak & reader
+# meter photo (`image.aquatrack_last_ocr_photo`), and mobile usage & reader
 # health alerts.
 #
 # Recommended installation (Package Mode — avoids top-level key collisions):
@@ -121,13 +121,6 @@ rest:
           - last_seen
 
     binary_sensor:
-      - name: "AquaTrack Leak Detected"
-        unique_id: aquatrack_leak_detected
-        availability: "{{ value_json is defined }}"
-        value_template: "{{ value_json.leak_detected | default(false) }}"
-        device_class: moisture
-        icon: mdi:pipe-leak
-
       - name: "AquaTrack High Usage Alert"
         unique_id: aquatrack_high_usage_alert
         availability: "{{ value_json is defined }}"
@@ -326,7 +319,7 @@ script:
           value: "0"
 
 # ============================================================================
-# Automations: Default Tariff Init + Leak & Reader Health Alerts
+# Automations: Default Tariff Init + Usage & Reader Health Alerts
 # ============================================================================
 automation:
   - id: aquatrack_init_defaults
@@ -356,22 +349,13 @@ automation:
     mode: single
 
   - id: aquatrack_water_alerts
-    alias: "AquaTrack: Water Leak & Health Alerts"
+    alias: "AquaTrack: Water Usage & Health Alerts"
     description: >-
-      Sends mobile notifications on continuous water leaks, high 24h consumption,
+      Sends mobile notifications on high 24h water consumption,
       low LiPo battery, offline reader, or quarantined OCR.
       Replace `notify.your_phone` with your Home Assistant notify entity (or
       switch to `action: notify.mobile_app_<your_device>` without `target:`).
     triggers:
-      - trigger: state
-        id: continuous_leak
-        entity_id: binary_sensor.aquatrack_leak_detected
-        to: "on"
-      - trigger: state
-        id: leak_cleared
-        entity_id: binary_sensor.aquatrack_leak_detected
-        from: "on"
-        to: "off"
       - trigger: state
         id: high_usage
         entity_id: binary_sensor.aquatrack_high_usage_alert
@@ -397,37 +381,6 @@ automation:
       - choose:
           - conditions:
               - condition: trigger
-                id: continuous_leak
-            sequence:
-              - action: notify.send_message
-                target:
-                  entity_id:
-                    - notify.your_phone
-                data:
-                  title: "Water Leak Detected!"
-                  message: >-
-                    Continuous water flow detected ({{ states('sensor.aquatrack_water_flow_rate') }} L/h,
-                    {{ states('sensor.aquatrack_water_usage_24h') }} L in 24h, meter at
-                    {{ states('sensor.aquatrack_water_meter_total') }} m³).
-                    Check toilets, taps, and garage plumbing!
-
-          - conditions:
-              - condition: trigger
-                id: leak_cleared
-            sequence:
-              - action: notify.send_message
-                target:
-                  entity_id:
-                    - notify.your_phone
-                data:
-                  title: "Water Leak Alert Cleared"
-                  message: >-
-                    Continuous water flow stopped (current flow:
-                    {{ states('sensor.aquatrack_water_flow_rate') }} L/h, meter:
-                    {{ states('sensor.aquatrack_water_meter_total') }} m³).
-
-          - conditions:
-              - condition: trigger
                 id: high_usage
             sequence:
               - action: notify.send_message
@@ -439,7 +392,7 @@ automation:
                   message: >-
                     24h water consumption reached {{ states('sensor.aquatrack_water_usage_24h') }} L
                     ({{ states('sensor.aquatrack_water_24h_cost') }} PLN).
-                    Check for a running tap or outdoor irrigation leak.
+                    Check for a running tap or outdoor irrigation.
 
           - conditions:
               - condition: trigger

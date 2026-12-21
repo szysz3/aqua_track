@@ -160,7 +160,6 @@
         <button class="chip" data-preset="flowing">Active Flow</button>
         <button class="chip" data-preset="usb">USB Bench (Live)</button>
         <button class="chip" data-preset="high">High 24h Usage</button>
-        <button class="chip" data-preset="leak">Continuous Leak</button>
         <button class="chip" data-preset="quar">OCR Check</button>
         <button class="chip" data-preset="offline">Offline</button>
       </div>
@@ -286,7 +285,6 @@
       battV: 4.06,
       powerMode: "battery",
       conf: "high",
-      leak: false,
       highUsage: false,
       offline: false,
       quar: false,
@@ -300,43 +298,37 @@
         reading: 1334.299, flow: 0.0, usage24h: 342,
         billM3: 16.15, battPct: 96, battV: 4.06,
         powerMode: "battery", conf: "high",
-        leak: false, highUsage: false, offline: false, quar: false, batLow: false,
+        highUsage: false, offline: false, quar: false, batLow: false,
       },
       flowing: {
         reading: 1334.387, flow: 62.5, usage24h: 495,
         billM3: 16.29, battPct: 95, battV: 4.05,
         powerMode: "battery", conf: "high",
-        leak: false, highUsage: false, offline: false, quar: false, batLow: false,
+        highUsage: false, offline: false, quar: false, batLow: false,
       },
       usb: {
         reading: 1334.299, flow: 10.3, usage24h: 169,
         billM3: 0.15, battPct: null, battV: 4.79,
         powerMode: "usb_5v", conf: "high",
-        leak: false, highUsage: false, offline: false, quar: false, batLow: false,
+        highUsage: false, offline: false, quar: false, batLow: false,
       },
       high: {
         reading: 1335.420, flow: 38.0, usage24h: 1180,
         billM3: 17.42, battPct: 94, battV: 4.04,
         powerMode: "battery", conf: "high",
-        leak: false, highUsage: true, offline: false, quar: false, batLow: false,
-      },
-      leak: {
-        reading: 1334.614, flow: 18.4, usage24h: 441,
-        billM3: 16.61, battPct: 92, battV: 4.03,
-        powerMode: "battery", conf: "high",
-        leak: true, highUsage: false, offline: false, quar: false, batLow: false,
+        highUsage: true, offline: false, quar: false, batLow: false,
       },
       quar: {
         reading: 1334.299, flow: 4.2, usage24h: 280,
         billM3: 16.15, battPct: 90, battV: 4.02,
         powerMode: "battery", conf: "low",
-        leak: false, highUsage: false, offline: false, quar: true, batLow: false,
+        highUsage: false, offline: false, quar: true, batLow: false,
       },
       offline: {
         reading: 1334.299, flow: 0.0, usage24h: 190,
         billM3: 16.15, battPct: 12, battV: 3.51,
         powerMode: "battery", conf: "high",
-        leak: false, highUsage: false, offline: true, quar: false, batLow: true,
+        highUsage: false, offline: true, quar: false, batLow: true,
       },
     };
 
@@ -420,7 +412,6 @@
               last_seen: lastSeenIso,
             },
           },
-          "binary_sensor.aquatrack_leak_detected": { state: state.leak ? "on" : "off" },
           "binary_sensor.aquatrack_high_usage_alert": { state: state.highUsage ? "on" : "off" },
           "binary_sensor.aquatrack_sensor_offline": { state: state.offline ? "on" : "off" },
           "binary_sensor.aquatrack_ocr_quarantined": { state: state.quar ? "on" : "off" },

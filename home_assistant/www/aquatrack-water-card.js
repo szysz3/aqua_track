@@ -9,7 +9,7 @@
  *
  * Installation:
  *   1. Copy this file to /config/www/aquatrack-water-card.js
- *   2. Add Lovelace resource: /local/aquatrack-water-card.js?v=3 (type: JavaScript Module)
+ *   2. Add Lovelace resource: /local/aquatrack-water-card.js?v=4 (type: JavaScript Module)
  *   3. Add cards to dashboard (see dashboards/aquatrack-water-tab.yaml)
  */
 
@@ -27,7 +27,6 @@ const DEFAULT_ENTITIES = {
   battery_voltage: "sensor.aquatrack_battery_voltage",
   power_mode: "sensor.aquatrack_power_mode",
   ocr_status: "sensor.aquatrack_ocr_status",
-  leak_detected: "binary_sensor.aquatrack_leak_detected",
   high_usage_alert: "binary_sensor.aquatrack_high_usage_alert",
   sensor_offline: "binary_sensor.aquatrack_sensor_offline",
   ocr_quarantined: "binary_sensor.aquatrack_ocr_quarantined",
@@ -165,20 +164,6 @@ const STYLES = `
     will-change: transform, opacity;
   }
 
-  .leak-ripple {
-    fill: none;
-    stroke: rgba(248, 113, 113, 0.55);
-    stroke-width: 1.4;
-    opacity: 0;
-    transform-origin: 200px 168px;
-    pointer-events: none;
-  }
-
-  ha-card.leak .leak-ripple {
-    animation: ripple-out 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-    animation-delay: var(--r-delay, 0s);
-  }
-
   /* Foreground Glass UI */
   .content {
     position: relative;
@@ -302,17 +287,6 @@ const STYLES = `
 
   :host([theme-mode="light"]) .badge.warn {
     color: #92400e;
-  }
-
-  .badge.danger {
-    background: rgba(239, 68, 68, 0.28);
-    border-color: rgba(248, 113, 113, 0.68);
-    color: #fecaca;
-    animation: pulse 1.2s ease-in-out infinite;
-  }
-
-  :host([theme-mode="light"]) .badge.danger {
-    color: #991b1b;
   }
 
   .badge.hidden {
@@ -492,11 +466,11 @@ const STYLES = `
   }
 
   ha-card.alert .kpi-value.accent {
-    color: #fca5a5;
+    color: #fde68a;
   }
 
   :host([theme-mode="light"]) ha-card.alert .kpi-value.accent {
-    color: #dc2626;
+    color: #b45309;
   }
 
   .kpi-sub {
@@ -574,11 +548,6 @@ const STYLES = `
     100% { transform: translate(24px, 6px) scale(1.1); opacity: 0; }
   }
 
-  @keyframes ripple-out {
-    0%   { transform: scale(0.25); opacity: 0.72; }
-    100% { transform: scale(2.6); opacity: 0; }
-  }
-
   @keyframes breathe {
     0%, 100% { opacity: 1; transform: scale(1); }
     50%      { opacity: 0.55; transform: scale(0.88); }
@@ -595,7 +564,7 @@ const STYLES = `
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .wave-front, .wave-back, .wave-shimmer, .droplet, .leak-ripple, .dot, .badge {
+    .wave-front, .wave-back, .wave-shimmer, .droplet, .dot, .badge {
       animation: none !important;
     }
     .wave-layer {
@@ -629,10 +598,6 @@ const TEMPLATE = `
           <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
         </linearGradient>
       </defs>
-
-      <!-- Animated leak sonar ripples (visible only in leak state) -->
-      <circle class="leak-ripple" cx="200" cy="168" r="32" style="--r-delay: 0s" />
-      <circle class="leak-ripple" cx="200" cy="168" r="32" style="--r-delay: 1.4s" />
 
       <!-- Multi-layer flowing water current -->
       <g id="wave-layer" class="wave-layer" style="transform: translateY(134px);">
@@ -942,12 +907,9 @@ class AquaTrackWaterCard extends HTMLElement {
     ].join("#");
   }
 
-  _palette({ isStale, isLeak, isHighUsage }) {
+  _palette({ isStale, isHighUsage }) {
     if (isStale) {
       return { rgb: "100, 116, 139", color: "#64748b", deep: "#334155", bright: "#94a3b8" };
-    }
-    if (isLeak) {
-      return { rgb: "239, 68, 68", color: "#ef4444", deep: "#991b1b", bright: "#f87171" };
     }
     if (isHighUsage) {
       return { rgb: "245, 158, 11", color: "#f59e0b", deep: "#92400e", bright: "#fbbf24" };
@@ -1038,7 +1000,6 @@ class AquaTrackWaterCard extends HTMLElement {
       "unknown"
     ).toLowerCase();
 
-    const isLeak = this._isOn("leak_detected");
     const isHighUsage = this._isOn("high_usage_alert");
     const isOffline =
       this._isOn("sensor_offline") ||
@@ -1051,7 +1012,6 @@ class AquaTrackWaterCard extends HTMLElement {
     // Color & wave speed physics
     const p = this._palette({
       isStale: isOffline,
-      isLeak,
       isHighUsage,
     });
     this.style.setProperty("--aw-rgb", p.rgb);
@@ -1069,10 +1029,6 @@ class AquaTrackWaterCard extends HTMLElement {
       frontSec = 18;
       backSec = 24;
       waveY = 152;
-    } else if (isLeak) {
-      frontSec = 2.1;
-      backSec = 3.3;
-      waveY = 104;
     } else if (isFlowing) {
       const intensity = Math.min(1, Math.log10(1 + flowLph) / 2.2);
       frontSec = Number((7.2 - intensity * 4.4).toFixed(2));
@@ -1089,13 +1045,12 @@ class AquaTrackWaterCard extends HTMLElement {
     this.style.setProperty("--aw-wave-shimmer", `${(backSec * 1.35).toFixed(1)}s`);
     this._el.waveLayer.style.transform = `translateY(${waveY}px)`;
 
-    this._el.card.classList.toggle("alert", !isOffline && (isLeak || isHighUsage));
-    this._el.card.classList.toggle("leak", !isOffline && isLeak);
+    this._el.card.classList.toggle("alert", !isOffline && isHighUsage);
     this._el.card.classList.toggle("stale", isOffline);
 
     const dotState = isOffline
       ? "offline"
-      : isLeak || isHighUsage
+      : isHighUsage
       ? "alert"
       : isFlowing
       ? "flowing"
@@ -1109,11 +1064,6 @@ class AquaTrackWaterCard extends HTMLElement {
     if (isOffline) {
       badgeText = "Offline";
       this._badgeEntity = this._config.entities.sensor_offline;
-    } else if (isLeak) {
-      badgeText =
-        flowLph !== null ? `Leak · ${flowLph.toFixed(1)} L/h` : "Leak detected";
-      badgeTone = "danger";
-      this._badgeEntity = this._config.entities.leak_detected;
     } else if (isHighUsage) {
       badgeText = "High 24h usage";
       badgeTone = "warn";

@@ -1,5 +1,4 @@
 import json
-import math
 import re
 import sqlite3
 from contextlib import contextmanager
@@ -71,7 +70,6 @@ DEFAULT_CALIBRATION: Dict[str, Any] = {
     "target_max_dim": 1024,
     "baseline_m3": None,
     "daily_threshold_m3": 4.5,
-    "continuous_leak_lph": 3.0,
     # Max plausible sustained flow rate (m³/h) used to quarantine OCR digit hallucinations
     "max_flow_m3h": 3.0,
     "active_led_indices": [1, 2, 3, 12, 13, 14],
@@ -622,7 +620,6 @@ class Database:
                     "delta_24h_m3": 0.0,
                     "delta_24h_liters": 0.0,
                     "flow_rate_lph": 0.0,
-                    "leak_detected": False,
                     "alert_threshold_exceeded": False,
                     "freeze_warning": freeze_warning,
                     "sensor_stale": sensor_stale,
@@ -640,17 +637,6 @@ class Database:
             latest_val = float(latest["reading_m3"])
             latest_dt = _parse_utc(latest["created_at"])
 
-            # Fetch recent accepted automatic readings once for both manual-safe flow rate and leak check
-            recent_auto_rows = conn.execute(
-                """
-                SELECT * FROM readings
-                WHERE accepted = 1 AND source = 'automatic'
-                ORDER BY created_at DESC, id DESC
-                LIMIT 16
-                """
-            ).fetchall()
-            recent_auto = [dict(r) for r in recent_auto_rows]
-
             # Exclude manual baseline adjustments from causing bogus flow_rate_lph spikes:
             # - If latest reading is automatic, compare against its immediate chronological predecessor
             #   (supports initial automatic reading after a manual baseline).
@@ -664,9 +650,18 @@ class Database:
                 flow_old = self._get_previous_reading_conn(
                     conn, int(latest["id"]), latest.get("created_at")
                 )
-            elif len(recent_auto) >= 2:
-                flow_new = recent_auto[0]
-                flow_old = recent_auto[1]
+            else:
+                recent_auto_rows = conn.execute(
+                    """
+                    SELECT * FROM readings
+                    WHERE accepted = 1 AND source = 'automatic'
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT 2
+                    """
+                ).fetchall()
+                if len(recent_auto_rows) >= 2:
+                    flow_new = dict(recent_auto_rows[0])
+                    flow_old = dict(recent_auto_rows[1])
 
             if flow_new is not None and flow_old is not None:
                 delta_last_m3 = max(
@@ -707,48 +702,6 @@ class Database:
                 else:
                     delta_24h_m3 = round(raw_delta_24h, 3)
 
-            # Continuous leak detection on automatic readings only (excludes manual baseline edits).
-            # With coarse wake intervals (>= 2.75h, i.e. 3h+ allowing slight RTC/boot jitter),
-            # require 6 consecutive intervals (18h at 3h default, 24h at 4h, spanning overnight
-            # sleep hours) so normal daytime usage never false-triggers.
-            # With finer intervals (< 2.75h), require at least 6h of continuous flow (min 3
-            # intervals, e.g. 3×2h or 6×1h) so short daytime bursts on a 1h schedule do not false-trigger.
-            leak_threshold_lph = float(calib.get("continuous_leak_lph", 3.0))
-            leak_detected = False
-            if len(recent_auto) >= 4:
-                intervals = []
-                for i in range(len(recent_auto) - 1):
-                    r_new = recent_auto[i]
-                    r_old = recent_auto[i + 1]
-                    dt_h = (
-                        _parse_utc(r_new["created_at"]) - _parse_utc(r_old["created_at"])
-                    ).total_seconds() / 3600.0
-                    if dt_h < 0.1:
-                        continue
-                    d_liters = (float(r_new["reading_m3"]) - float(r_old["reading_m3"])) * 1000.0
-                    intervals.append((dt_h, d_liters, d_liters / dt_h))
-
-                if len(intervals) >= 3:
-                    avg_dt_h = sum(dt_h for dt_h, _, _ in intervals[:3]) / 3.0
-                    if avg_dt_h >= 2.75:
-                        required_intervals = 6
-                    elif avg_dt_h < 1.5:
-                        required_intervals = max(3, min(12, math.ceil(6.0 / max(0.1, avg_dt_h))))
-                    else:
-                        required_intervals = 3
-                    if len(intervals) >= required_intervals:
-                        window = intervals[:required_intervals]
-                        total_h = sum(dt_h for dt_h, _, _ in window)
-                        total_liters = sum(d_l for _, d_l, _ in window)
-                        window_avg_lph = total_liters / total_h if total_h > 0 else 0.0
-                        leak_detected = (
-                            window_avg_lph >= leak_threshold_lph
-                            and all(
-                                d_l > 0.0 and rate >= max(0.1, leak_threshold_lph - (10.0 / dt_h))
-                                for dt_h, d_l, rate in window
-                            )
-                        )
-
             daily_threshold_m3 = float(calib.get("daily_threshold_m3", 4.5))
             alert_exceeded = delta_24h_m3 >= daily_threshold_m3
 
@@ -764,7 +717,6 @@ class Database:
                 "delta_24h_m3": delta_24h_m3,
                 "delta_24h_liters": round(delta_24h_m3 * 1000.0, 1),
                 "flow_rate_lph": flow_rate_lph,
-                "leak_detected": leak_detected,
                 "alert_threshold_exceeded": alert_exceeded,
                 "freeze_warning": freeze_warning,
                 "sensor_stale": sensor_stale,

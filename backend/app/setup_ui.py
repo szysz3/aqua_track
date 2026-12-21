@@ -235,7 +235,7 @@ SETUP_HTML = """<!DOCTYPE html>
         <div class="stat-row"><span>OCR / Sensor Health</span><span>OCR: ${escapeHtml(status.last_ocr_status ?? 'ok')} | Confidence: ${escapeHtml(status.confidence ?? 'n/a')} | Stale: ${escapeHtml(status.sensor_stale)}</span></div>
         <div class="stat-row"><span>Vision LLM</span><span>${llmText}</span></div>
         <div class="stat-row"><span>Quarantined Snapshots</span><span>${quarLink}</span></div>
-        <div class="stat-row"><span>Leak / Alert</span><span>Leak: ${escapeHtml(status.leak_detected)} | Daily Alert: ${escapeHtml(status.alert_threshold_exceeded)}</span></div>
+        <div class="stat-row"><span>Daily Usage Alert</span><span>${escapeHtml(status.alert_threshold_exceeded)}</span></div>
         <div class="stat-row"><span>Last Reading / Seen</span><span>${escapeHtml(status.last_updated ?? 'Never')} (seen: ${escapeHtml(status.last_seen ?? 'Never')})</span></div>
       `;
     }
@@ -249,7 +249,6 @@ SETUP_HTML = """<!DOCTYPE html>
           <div><label>Outer Margin Trim (0.0-0.35)</label><input type="number" step="0.02" id="center_crop_margin" value="${escapeHtml(c.center_crop_margin)}" /></div>
           <div><label>Max Image Size (px)</label><input type="number" step="128" id="target_max_dim" value="${escapeHtml(c.target_max_dim)}" /></div>
           <div><label>Daily Alert (m³)</label><input type="number" step="0.1" id="daily_threshold_m3" value="${escapeHtml(c.daily_threshold_m3)}" /></div>
-          <div><label>Continuous Leak (L/h)</label><input type="number" step="0.5" id="continuous_leak_lph" value="${escapeHtml(c.continuous_leak_lph)}" /></div>
           <div><label>Max Plausible Flow (m³/h)</label><input type="number" step="0.5" id="max_flow_m3h" value="${escapeHtml(c.max_flow_m3h ?? 3.0)}" /></div>
           <div><label>Wake Interval (min)</label><input type="number" step="15" id="wake_interval_minutes" value="${escapeHtml(c.wake_interval_minutes)}" /></div>
           <div><label>Active NeoPixels (0-15)</label><input type="text" id="active_led_indices" value="${escapeHtml((c.active_led_indices || []).join(','))}" /></div>
@@ -288,7 +287,6 @@ SETUP_HTML = """<!DOCTYPE html>
         center_crop_margin: parseFloat(document.getElementById('center_crop_margin').value),
         target_max_dim: parseInt(document.getElementById('target_max_dim').value, 10),
         daily_threshold_m3: parseFloat(document.getElementById('daily_threshold_m3').value),
-        continuous_leak_lph: parseFloat(document.getElementById('continuous_leak_lph').value),
         max_flow_m3h: parseFloat(document.getElementById('max_flow_m3h').value),
         active_led_indices: leds,
         led_brightness: parseFloat(document.getElementById('led_brightness').value),

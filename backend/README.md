@@ -48,7 +48,6 @@ Run [scripts/setup.sh](scripts/setup.sh) from the repo root to configure `backen
    LLM_TOTAL_BUDGET_SECONDS=45.0
    LLM_TRANSIENT_RETRIES=1
    DEFAULT_DAILY_THRESHOLD_M3=4.5
-   DEFAULT_LEAK_FLOW_LPH=3.0
    ```
    To use **OpenAI direct** instead of Azure AI Foundry, set `LLM_BASE_URL=https://api.openai.com/v1/chat/completions` and `LLM_MODEL=gpt-4o-mini` (or another vision-capable model; see [.env.example](.env.example) for DashScope Qwen-VL as well).
 
@@ -82,9 +81,9 @@ Base URL: `http://<DOCKER_HOST_IP>:8080` (or `AQUATRACK_PORT`). When `AQUATRACK_
 | :--- | :---: | :---: | :--- |
 | `/health` | `GET` | No | Healthcheck, active `llm_model`, `llm_endpoint_host`, `has_api_key`, `auth_enabled`, `quarantined_count` |
 | `/setup` | `GET` | No | Browser UI for live M12 focus preview (3s auto-refresh), telemetry, calibration, quarantine links, and manual baseline |
-| `/api/ha/status` | `GET` | No | Flat JSON polled by Home Assistant (`reading_m3`, `reading_liters`, `digital_m3`, `pointer_01/001/0001`, `delta_last_*`, `delta_24h_*`, `flow_rate_lph`, `battery_*`, `power_mode`, `temperature_c`, `confidence`, `last_ocr_status`, `leak_detected`, `alert_threshold_exceeded`, `freeze_warning`, `sensor_stale`, `last_updated`, `last_seen`) |
+| `/api/ha/status` | `GET` | No | Flat JSON polled by Home Assistant (`reading_m3`, `reading_liters`, `digital_m3`, `pointer_01/001/0001`, `delta_last_*`, `delta_24h_*`, `flow_rate_lph`, `battery_*`, `power_mode`, `temperature_c`, `confidence`, `last_ocr_status`, `alert_threshold_exceeded`, `freeze_warning`, `sensor_stale`, `last_updated`, `last_seen`) |
 | `/api/meter/ingest` | `POST` | Optional | Multipart photo + telemetry upload (`image` ≤ 15 MB; optional form fields `battery_voltage` `0–20`, `battery_percent` `0–100`, `power_mode` ∈ `{unknown, battery, usb_5v}`, `temperature_c` `-50..100`, `skip_ocr`). Supports SQLite-persisted `X-Capture-Id` (`[A-Za-z0-9._:-]{1,128}`). Returns `status` (`ok`, `quarantined`, `ocr_failed_telemetry_saved`, `stored_preview_only`), `reading`, `telemetry`, and `edge_config` |
-| `/api/meter/calibration` | `GET` / `POST` | Optional (`POST`) | Read or partially update calibration (`rotate_deg` `0–359`, `center_crop_margin` `0.0–0.35`, `target_max_dim` `256–2048`, `baseline_m3` + `force_baseline`, `daily_threshold_m3`, `continuous_leak_lph`, `max_flow_m3h`, `active_led_indices`, `led_brightness`, `led_color_rgb`, `exposure_ev` `-2.5..2.0`, `wake_interval_minutes` `5–1440`). Setting `baseline_m3` blocks `0.0` or lowering below the current reading unless `force_baseline: true`, and refreshes `latest_processed.jpg` |
+| `/api/meter/calibration` | `GET` / `POST` | Optional (`POST`) | Read or partially update calibration (`rotate_deg` `0–359`, `center_crop_margin` `0.0–0.35`, `target_max_dim` `256–2048`, `baseline_m3` + `force_baseline`, `daily_threshold_m3`, `max_flow_m3h`, `active_led_indices`, `led_brightness`, `led_color_rgb`, `exposure_ev` `-2.5..2.0`, `wake_interval_minutes` `5–1440`). Setting `baseline_m3` blocks `0.0` or lowering below the current reading unless `force_baseline: true`, and refreshes `latest_processed.jpg` |
 | `/api/meter/history?limit=48` | `GET` | No | Recent reading rows (`limit` `1–500`), including quarantined entries, `rejection_reason`, `raw_llm_response`, and `cv_verification` |
 | `/api/meter/latest-photo` | `GET` | No | Latest raw `2028×1520` JPEG from the HQ Camera (`Cache-Control: no-store`) |
 | `/api/meter/latest-processed` | `GET` | No | Latest upright `1024×1024` preprocessed JPEG (`Cache-Control: no-store`) |

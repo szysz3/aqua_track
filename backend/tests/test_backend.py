@@ -86,6 +86,7 @@ def test_uninitialized_status_prevents_ha_zero_spike(tmp_path: Path):
     assert ha["reading_m3"] is None
     assert ha["battery_percent"] is None
     assert ha["sensor_stale"] is True
+    assert "leak_detected" not in ha
 
 
 def test_ingest_quarantine_and_home_assistant_status(tmp_path: Path):
@@ -184,26 +185,6 @@ def test_ingest_quarantine_and_home_assistant_status(tmp_path: Path):
     assert ha_usb["last_ocr_status"] == "ok"
 
 
-def test_continuous_leak_detection(tmp_path: Path):
-    settings = Settings(data_dir=tmp_path)
-    app = create_app(settings=settings)
-    db = app.state.db
-
-    base_time = datetime(2026, 11, 26, 0, 0, tzinfo=timezone.utc)
-    for i in range(4):
-        val = 1330.00 + i * 0.02
-        db.insert_reading(
-            reading_m3=val,
-            digital_m3=1330,
-            pointer_01=0,
-            pointer_001=i * 2,
-            created_at=base_time + timedelta(hours=i * 2),
-        )
-
-    summary = db.compute_telemetry_summary()
-    assert summary["leak_detected"] is True
-
-
 def test_azure_ai_foundry_request_building(tmp_path: Path):
     assert (
         normalize_llm_base_url(
@@ -261,7 +242,6 @@ def test_production_safeguards_wal_quarantine_archive_upload_limit_and_backup(tm
         llm_base_url="https://example-resource.services.ai.azure.com/api/projects/example-project",
         llm_model="gpt-6.1-terra",
         default_daily_threshold_m3=1.5,
-        default_leak_flow_lph=4.5,
         max_upload_bytes=1024 * 1024,
         quarantine_keep_count=1,
     )
@@ -282,7 +262,7 @@ def test_production_safeguards_wal_quarantine_archive_upload_limit_and_backup(tm
 
     calib = client.get("/api/meter/calibration").json()
     assert calib["daily_threshold_m3"] == 1.5
-    assert calib["continuous_leak_lph"] == 4.5
+    assert "continuous_leak_lph" not in calib
 
     # 2. Verify /health exposes safe metadata and never leaks the API key
     health = client.get("/health").json()
@@ -401,40 +381,6 @@ def test_baseline_decomposition_guards_and_stale_isolation(tmp_path: Path):
     assert tel["last_seen"] == old_dt.isoformat()
 
 
-def test_leak_detection_avoids_daytime_4h_false_positives_and_catches_24h_leak(tmp_path: Path):
-    app = create_app(settings=Settings(data_dir=tmp_path))
-    db = app.state.db
-
-    t0 = datetime(2026, 12, 1, 8, 0, tzinfo=timezone.utc)
-    # Normal daytime 4h intervals (+15L, +20L, +30L = 3.75..7.5 L/h) must NOT trigger leak_detected
-    for i, val in enumerate([1330.000, 1330.015, 1330.035, 1330.065]):
-        dig, p01, p001, p0001 = decompose_reading_m3(val)
-        db.insert_reading(
-            reading_m3=val,
-            digital_m3=dig,
-            pointer_01=p01,
-            pointer_001=p001,
-            pointer_0001=p0001,
-            source="automatic",
-            created_at=t0 + timedelta(hours=i * 4),
-        )
-    assert db.compute_telemetry_summary()["leak_detected"] is False
-
-    # Add 3 more 4h intervals spanning overnight (total 6 consecutive 4h intervals = 24h continuous flow)
-    for i, val in enumerate([1330.095, 1330.125, 1330.155], start=4):
-        dig, p01, p001, p0001 = decompose_reading_m3(val)
-        db.insert_reading(
-            reading_m3=val,
-            digital_m3=dig,
-            pointer_01=p01,
-            pointer_001=p001,
-            pointer_0001=p0001,
-            source="automatic",
-            created_at=t0 + timedelta(hours=i * 4),
-        )
-    assert db.compute_telemetry_summary()["leak_detected"] is True
-
-
 def test_delta_24h_prorated_after_multi_day_outage(tmp_path: Path):
     app = create_app(settings=Settings(data_dir=tmp_path, default_daily_threshold_m3=1.0))
     db = app.state.db
@@ -513,35 +459,6 @@ def test_rollover_case2_prevents_glare_spike_and_low_confidence_guard():
     assert "low_confidence" in (low_jump.reason or "")
     # Tiny <= 50 L low-confidence increment remains allowed
     assert validate_reading_plausibility(1330.42, "low", 1330.40, elapsed_hours=4.0).accepted
-
-
-def test_quantized_4h_leak_detection_and_short_interval_resilience(tmp_path: Path):
-    app = create_app(settings=Settings(data_dir=tmp_path))
-    db = app.state.db
-    t0 = datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc)
-
-    # Real 3.33 L/h continuous leak quantized to 10 L (0.01 m³) steps across 6x 4h intervals:
-    # +10, +10, +20, +10, +10, +20 L = 80 L / 24h (3.33 L/h >= 3.0 L/h default threshold)
-    values = [1330.00, 1330.01, 1330.02, 1330.04, 1330.05, 1330.06, 1330.08]
-    for i, val in enumerate(values):
-        dig, p01, p001, p0001 = decompose_reading_m3(val)
-        db.insert_reading(
-            val, dig, p01, p001, pointer_0001=p0001, source="automatic", created_at=t0 + timedelta(hours=i * 4)
-        )
-    # Inject a stray 1-minute bench test reading that previously starved limit=7
-    db.insert_reading(1330.08, 1330, 0, 8, source="automatic", created_at=t0 + timedelta(hours=24, minutes=1))
-    assert db.compute_telemetry_summary()["leak_detected"] is True
-
-    # Sub-threshold continuous 2.5 L/h (+10 L every 4h = 60 L / 24h < 3.0 L/h) must NOT trigger
-    app2 = create_app(settings=Settings(data_dir=tmp_path / "sub"))
-    db2 = app2.state.db
-    for i in range(7):
-        val = round(1330.00 + i * 0.01, 3)
-        dig, p01, p001, p0001 = decompose_reading_m3(val)
-        db2.insert_reading(
-            val, dig, p01, p001, pointer_0001=p0001, source="automatic", created_at=t0 + timedelta(hours=i * 4)
-        )
-    assert db2.compute_telemetry_summary()["leak_detected"] is False
 
 
 def test_ingest_idempotency_error_truncation_and_fallback_decomposition(tmp_path: Path):
@@ -1273,7 +1190,7 @@ def test_capture_id_persistence_concurrent_lock_and_validation(tmp_path: Path):
     assert ocr.calls == 1
 
 
-def test_manual_baseline_flow_guard_headers_and_1h_leak_window(tmp_path: Path):
+def test_manual_baseline_flow_guard_and_headers(tmp_path: Path):
     from app.pointer_cv import _signed_angle_diff_deg
     import app.image_processing as img_proc
 
@@ -1296,13 +1213,14 @@ def test_manual_baseline_flow_guard_headers_and_1h_leak_window(tmp_path: Path):
     client = TestClient(app)
     db = app.state.db
 
-    # Security headers and led_color_rgb control on /setup
+    # Security headers and led_color_rgb control on /setup (no leak controls)
     setup_res = client.get("/setup")
     assert setup_res.status_code == 200
     assert setup_res.headers.get("x-content-type-options") == "nosniff"
     assert setup_res.headers.get("x-frame-options") == "DENY"
     assert "content-security-policy" in {k.lower() for k in setup_res.headers.keys()}
     assert "led_color_rgb" in setup_res.text
+    assert "continuous_leak_lph" not in setup_res.text
 
     # First quarantined automatic event with no accepted reading: last_updated is None
     db.insert_reading(
@@ -1311,72 +1229,34 @@ def test_manual_baseline_flow_guard_headers_and_1h_leak_window(tmp_path: Path):
     uninit = client.get("/api/ha/status").json()
     assert uninit["last_updated"] is None
     assert uninit["last_seen"] is not None
+    assert "leak_detected" not in uninit
 
-    # 1h cadence: 3 intervals (3h span) must NOT trigger leak; 6 intervals (6h span) MUST trigger
+    # Automatic readings 1h apart (+5 L) establish flow_rate_lph == 5.0
     t0 = datetime(2026, 12, 1, 8, 0, tzinfo=timezone.utc)
-    for i in range(4):
-        val = round(1330.000 + i * 0.005, 3)
-        dig, p01, p001, p0001 = decompose_reading_m3(val)
-        db.insert_reading(
-            val, dig, p01, p001, pointer_0001=p0001, source="automatic", created_at=t0 + timedelta(hours=i)
-        )
-    assert db.compute_telemetry_summary()["leak_detected"] is False
-
-    for i in range(4, 7):
+    for i in range(2):
         val = round(1330.000 + i * 0.005, 3)
         dig, p01, p001, p0001 = decompose_reading_m3(val)
         db.insert_reading(
             val, dig, p01, p001, pointer_0001=p0001, source="automatic", created_at=t0 + timedelta(hours=i)
         )
     summary_1h = db.compute_telemetry_summary()
-    assert summary_1h["leak_detected"] is True
     assert summary_1h["flow_rate_lph"] == 5.0
+    assert "leak_detected" not in summary_1h
 
     # Manual baseline adjustment +0.050 m³ shortly after automatic read must NOT spike flow_rate_lph
     db.update_calibration_and_baseline({}, baseline_m3=1330.080)
     summary_after_manual = db.compute_telemetry_summary()
     assert summary_after_manual["reading_m3"] == 1330.080
     assert summary_after_manual["flow_rate_lph"] == 5.0
+    assert "leak_detected" not in summary_after_manual
 
 
-def test_default_3h_wake_interval_and_jitter_safe_leak_detection(tmp_path: Path):
+def test_default_calibration_values(tmp_path: Path):
     app = create_app(settings=Settings(data_dir=tmp_path))
-    db = app.state.db
     client = TestClient(app)
 
     calib = client.get("/api/meter/calibration").json()
     assert calib["wake_interval_minutes"] == 180
     assert calib["daily_threshold_m3"] == 4.5
     assert calib["max_flow_m3h"] == 3.0
-
-    # Slight negative RTC/boot jitter on a 3h schedule (2.99h avg) must stay on the
-    # 6-interval rule (18h, spanning overnight) rather than flipping down to 3 intervals (9h).
-    t0 = datetime(2026, 12, 1, 8, 0, tzinfo=timezone.utc)
-    offsets_min = [0, 179, 358, 538, 717, 896, 1076]
-    for i, off_m in enumerate(offsets_min[:4]):
-        val = round(1330.000 + i * 0.015, 3)
-        dig, p01, p001, p0001 = decompose_reading_m3(val)
-        db.insert_reading(
-            reading_m3=val,
-            digital_m3=dig,
-            pointer_01=p01,
-            pointer_001=p001,
-            pointer_0001=p0001,
-            source="automatic",
-            created_at=t0 + timedelta(minutes=off_m),
-        )
-    assert db.compute_telemetry_summary()["leak_detected"] is False
-
-    for i, off_m in enumerate(offsets_min[4:], start=4):
-        val = round(1330.000 + i * 0.015, 3)
-        dig, p01, p001, p0001 = decompose_reading_m3(val)
-        db.insert_reading(
-            reading_m3=val,
-            digital_m3=dig,
-            pointer_01=p01,
-            pointer_001=p001,
-            pointer_0001=p0001,
-            source="automatic",
-            created_at=t0 + timedelta(minutes=off_m),
-        )
-    assert db.compute_telemetry_summary()["leak_detected"] is True
+    assert "continuous_leak_lph" not in calib

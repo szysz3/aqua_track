@@ -10,7 +10,7 @@ Drop-in Home Assistant package, utility meters, alert automations, custom Lovela
 | :--- | :--- |
 | [configuration.yaml](configuration.yaml) | Home Assistant package (`/config/packages/aquatrack.yaml`): REST sensors, `image.aquatrack_last_ocr_photo`, daily & manual-reset bill utility meters, cost templates, bill-reset script, and alert automations |
 | [www/aquatrack-water-card.js](www/aquatrack-water-card.js) | Zero-dependency Web Component bundle (`/config/www/aquatrack-water-card.js`) providing `custom:aquatrack-water-card` and `custom:aquatrack-ocr-photo-card` (with zoom lightbox and dark/light theme support) |
-| [dashboards/aquatrack-water-tab.yaml](dashboards/aquatrack-water-tab.yaml) | 2-column **Water** Sections view (meter card, leak/safety badges, processed OCR photo, daily & bill usage/cost tiles, 30-day consumption bar chart) |
+| [dashboards/aquatrack-water-tab.yaml](dashboards/aquatrack-water-tab.yaml) | 2-column **Water** Sections view (meter card, alert/safety badges, processed OCR photo, daily & bill usage/cost tiles, 30-day consumption bar chart) |
 | [lovelace_widget.yaml](lovelace_widget.yaml) | Minimal card snippet for embedding on an overview tab |
 | [preview/aquatrack-water-card-preview.html](preview/aquatrack-water-card-preview.html) | Standalone browser preview harness for both custom cards with mock `hass` state |
 
@@ -40,12 +40,12 @@ Drop-in Home Assistant package, utility meters, alert automations, custom Lovela
 - **Billing**: `sensor.aquatrack_water_bill_usage` (`m³`), `sensor.aquatrack_water_bill_cost`, `sensor.aquatrack_water_daily_usage` / `_cost`, `sensor.aquatrack_water_24h_cost`, `input_number.aquatrack_water_tariff` (seeded once via `input_boolean.aquatrack_defaults_initialized` so edits persist across restarts), `script.aquatrack_mark_bill_paid`
 - **Manual baseline**: `input_number.aquatrack_manual_baseline` + `rest_command.aquatrack_set_baseline`
 - **Hardware and OCR**: `sensor.aquatrack_battery_level` (`%`), `sensor.aquatrack_battery_voltage` (`V`), `sensor.aquatrack_power_mode`, `sensor.aquatrack_ocr_status` *(Note: `/api/ha/status` also returns `temperature_c` and `freeze_warning` if you want to add optional garage temperature sensors.)*
-- **Alerts**: `binary_sensor.aquatrack_leak_detected`, `binary_sensor.aquatrack_high_usage_alert`, `binary_sensor.aquatrack_sensor_offline`, `binary_sensor.aquatrack_ocr_quarantined`, `binary_sensor.aquatrack_battery_low`, `binary_sensor.aquatrack_reader_health`
+- **Alerts**: `binary_sensor.aquatrack_high_usage_alert`, `binary_sensor.aquatrack_sensor_offline`, `binary_sensor.aquatrack_ocr_quarantined`, `binary_sensor.aquatrack_battery_low`, `binary_sensor.aquatrack_reader_health`
 
 ## 2. Install Custom Cards and Water Tab
 
 1. Copy [www/aquatrack-water-card.js](www/aquatrack-water-card.js) to `/config/www/aquatrack-water-card.js`.
-2. In **Settings → Dashboards → (⋮) Resources**, add `/local/aquatrack-water-card.js?v=3` as a **JavaScript Module**.
+2. In **Settings → Dashboards → (⋮) Resources**, add `/local/aquatrack-water-card.js?v=4` as a **JavaScript Module**.
 3. Open your dashboard → **Edit Dashboard → (⋮) Raw configuration editor**, paste the `path: water` view from [dashboards/aquatrack-water-tab.yaml](dashboards/aquatrack-water-tab.yaml) under `views:`, update `currency` if needed, and save.
 
 Both cards support `theme_mode` (`auto`, `dark`, `light`). `custom:aquatrack-ocr-photo-card` also supports an optional `image_url` override, a `1.75×` zoom lightbox, and switches its label from **Decoded Dials** to **Last Accepted Dials** while `binary_sensor.aquatrack_ocr_quarantined` is `on`. To evaluate both cards without Home Assistant, open [preview/aquatrack-water-card-preview.html](preview/aquatrack-water-card-preview.html) directly in a browser.

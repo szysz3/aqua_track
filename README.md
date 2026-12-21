@@ -28,7 +28,7 @@ Battery-powered optical water meter reader for Home Assistant, built for a **Sen
 
 - **Edge ([edge guide](water_meter_reader/README.md))**: Sleeps at `~0.30 mA` with the 5V rail cut, wakes on RTC (`3 h` default) to capture and upload with `X-Capture-Id` retry idempotency, syncs its remote wake schedule, verifies a future `ALARM1`, and halts under watchdog guards.
 - **Backend ([backend guide](backend/README.md))**: Dockerized FastAPI + SQLite WAL (`:8080`) running pure-Pillow dial preprocessing, hybrid CV + Vision LLM OCR, plausibility quarantine, and the browser `/setup` focus and calibration UI.
-- **Home Assistant ([HA guide](home_assistant/README.md))**: Polls `/api/ha/status` every `120 s` for a zero-guarded `total_increasing` Energy Dashboard meter, daily/billing utility meters, the latest OCR photo, and leak, high-usage, battery, offline, and quarantine alerts.
+- **Home Assistant ([HA guide](home_assistant/README.md))**: Polls `/api/ha/status` every `120 s` for a zero-guarded `total_increasing` Energy Dashboard meter, daily/billing utility meters, the latest OCR photo, and high-usage, battery, offline, and quarantine alerts.
 
 ![AquaTrack hybrid OCR and safety pipeline from circular dial preprocessing through parallel Pillow red-pointer CV and Vision LLM reading, 10:1 Vernier reconciliation, Pass-2 retry, and plausibility quarantine](docs/images/ocr-pipeline.svg)
 

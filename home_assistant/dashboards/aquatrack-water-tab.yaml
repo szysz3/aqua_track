@@ -29,17 +29,10 @@
             grid_options:
               columns: full
           - type: heading
-            heading: Leak & Safety
+            heading: Alerts & Safety
             heading_style: subtitle
             icon: mdi:shield-check-outline
             badges:
-              - type: entity
-                entity: binary_sensor.aquatrack_leak_detected
-                show_state: true
-                show_icon: true
-                color: state
-                tap_action:
-                  action: more-info
               - type: entity
                 entity: binary_sensor.aquatrack_high_usage_alert
                 show_state: true

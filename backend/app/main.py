@@ -146,7 +146,6 @@ class CalibrationUpdateRequest(BaseModel):
     center_crop_margin: Optional[float] = Field(default=None, ge=0.0, le=0.35)
     target_max_dim: Optional[int] = Field(default=None, ge=256, le=2048)
     daily_threshold_m3: Optional[float] = Field(default=None, gt=0.0)
-    continuous_leak_lph: Optional[float] = Field(default=None, gt=0.0)
     max_flow_m3h: Optional[float] = Field(default=None, gt=0.1, le=20.0)
     active_led_indices: Optional[List[int]] = None
     led_brightness: Optional[float] = Field(default=None, ge=0.0, le=1.0)
@@ -264,7 +263,7 @@ def create_app(
         """
         Primary REST endpoint polled by Home Assistant's `rest` integration.
         Exposes reading_m3, delta_24h_m3, battery_percent, battery_voltage,
-        power_mode, temperature_c, freeze_warning, sensor_stale, leak_detected,
+        power_mode, temperature_c, freeze_warning, sensor_stale,
         and alert_threshold_exceeded.
         """
         return db.compute_telemetry_summary()
@@ -289,8 +288,6 @@ def create_app(
             updates["target_max_dim"] = req.target_max_dim
         if req.daily_threshold_m3 is not None:
             updates["daily_threshold_m3"] = req.daily_threshold_m3
-        if req.continuous_leak_lph is not None:
-            updates["continuous_leak_lph"] = req.continuous_leak_lph
         if req.max_flow_m3h is not None:
             updates["max_flow_m3h"] = req.max_flow_m3h
         if req.active_led_indices is not None:
