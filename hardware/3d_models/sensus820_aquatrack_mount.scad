@@ -52,7 +52,7 @@
 //
 // Support-Free Build Plates (0% supports on all plates; fits 180 x 180 mm+):
 //   - Plate 1  (Matte Black):   shroud_tube
-//   - Plate 2  (PETG/PLA):      electronics_box + pi_carrier_plate + 5x thumbscrew_knob
+//   - Plate 2  (PETG/PLA):      electronics_box + pi_carrier_plate (optional thumbscrew_knobs.stl separate)
 //   - Plate 2B (PETG/PLA):      lid_base_frame + lid_pi_hood + usbc_dust_plug (150 x 157 mm)
 //   - Plate 3  (White/Natural): diffuser_ring (0.6 mm snap-in)
 // ============================================================================
@@ -1095,18 +1095,14 @@ module plate_1_black_shroud() {
 }
 
 module plate_2_box_and_carrier() {
-    // PLATE 2 (PETG/PLA): Compact 152 x 167 mm footprint (fits EVERY 180 x 180 mm+ bed with generous margin!)
+    // PLATE 2 (PETG/PLA): Compact 150 x 160 mm footprint (fits EVERY 180 x 180 mm+ bed with generous margin!)
     //   1. electronics_box  (150 x 83 x 34.0 mm incl. 4x radial ears) — flat on floor at Z=0
     //   2. pi_carrier_plate (131.5 x 64.5 x 34.3 mm) — flat on underside at Z=0 (0% supports!)
-    //   3. 5x thumbscrew_knob (15 mm OD x 5 mm) — flat on base at Z=0 (4x lid + 1x optional clamp)
-    translate([0, 41, 0])
+    translate([0, 39, 0])
         electronics_box();
 
-    translate([-10, -45, 0])
+    translate([0, -47, 0])
         pi_carrier_plate();
-
-    translate([67, -43, 0])
-        thumbscrew_knobs_set();
 }
 
 module plate_2b_lid() {

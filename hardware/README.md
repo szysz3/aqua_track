@@ -23,7 +23,7 @@ Pre-exported watertight STLs live in [3d_models/stl_output/](3d_models/stl_outpu
 | Plate STL | Material | Footprint & Weight | Parts | Slicer Settings (`0.4 mm` nozzle) |
 | :--- | :--- | :---: | :--- | :--- |
 | **Plate 1** — [plate_1_matte_black_shroud.stl](3d_models/stl_output/plate_1_matte_black_shroud.stl) | Matte Black PETG or PLA (reduces dial glare) | `108 × 101 × 86 mm`<br>`~122 g` | `shroud_tube` | `0.20 mm`, 3 walls, 20% infill, supports OFF |
-| **Plate 2** — [plate_2_structural_mount_and_box.stl](3d_models/stl_output/plate_2_structural_mount_and_box.stl) | PETG (recommended for garage humidity/temp) | `151 × 167 × 34 mm`<br>`~130 g` | `electronics_box`, `pi_carrier_plate`, `5× thumbscrew_knob` | `0.20 mm`, 3–4 walls, 25% infill, supports OFF, optional 3–5 mm brim |
+| **Plate 2** — [plate_2_structural_mount_and_box.stl](3d_models/stl_output/plate_2_structural_mount_and_box.stl) | PETG (recommended for garage humidity/temp) | `150 × 160 × 34 mm`<br>`~126 g` | `electronics_box`, `pi_carrier_plate` | `0.20 mm`, 3–4 walls, 25% infill, supports OFF, optional 3–5 mm brim |
 | **Plate 2B** — [plate_2b_electronics_lid.stl](3d_models/stl_output/plate_2b_electronics_lid.stl) | PETG (recommended for `1–1.5 W` TP4056 heat) | `150 × 157 × 30 mm`<br>`~56 g` | `lid_base_frame`, `lid_pi_hood`, `usbc_dust_plug` (optional) | `0.20 mm`, 3–4 walls (solid snap clips), 20% infill, supports OFF, Arachne recommended |
 | **Plate 3** — [plate_3_white_diffuser_ring.stl](3d_models/stl_output/plate_3_white_diffuser_ring.stl) | White / Natural PLA or PETG | `69 × 69 × 0.6 mm`<br>`~1 g` | `diffuser_ring` | `0.20 mm` (3 solid layers), 100% infill, supports OFF |
 
@@ -42,8 +42,8 @@ cd hardware/3d_models
 - **11× M3 Allen (DIN 912) bolts + 11× M3 hex nuts**:
   - `4× M3 × 10–16 mm` — `electronics_box` to `shroud_tube`
   - `2× M3 × 10–12 mm` — `pi_carrier_plate` `+X` side
-  - `4× M3 × 10 mm` *(max `12 mm` to clear rear carrier wall and `+X` chute)* + `4×` printed `thumbscrew_knob` — radial lid ears (12, 6, 3, 9 o'clock)
-  - `1× M3 × 16–20 mm` (+ optional 5th knob) — 6 o'clock meter cinch clamp
+  - `4× M3 × 8–10 mm` *(max `12 mm` to clear rear carrier wall and `+X` chute; optional press-on knobs available separately in `thumbscrew_knobs.stl`)* — radial lid ears (12, 6, 3, 9 o'clock)
+  - `1× M3 × 16–20 mm` — 6 o'clock meter cinch clamp
 - **4× M2.5 × 8–10 mm screws + 4× M2.5 hex nuts** — HQ Camera V1.0
 - **8× M2 bolts + 8× M2 hex nuts**:
   - `4× M2 × 8–10 mm` — Pi Zero 2 W on `pi_carrier_plate`
@@ -78,7 +78,7 @@ Open `sensus820_aquatrack_mount.scad` with `render_part = "exploded"`, `"assembl
 5. Seat `4× M2` nuts in `pi_carrier_plate`'s rear pockets and bolt Pi Zero 2 W to the vertical standoffs (GPIO edge down, microSD `-X`, CSI `+X`). Press the `12 mm` extender and Witty Pi 4 L3V7 onto the 40-pin header so Witty Pi's bottom corners rest on the `2× 1.5 mm` landing pads (USB-C facing `+Z`, white `JST-PH 2.0` facing `+X`).
 6. Guide the CSI ribbon, 3 NeoPixel DuPont wires, and LiPo lead up through the `+X` chute. Tilt `pi_carrier_plate`'s `-X` tongue under the `-X` wedge catch and fasten `+X` (`2× M3 × 10 mm`).
 7. Connect: (a) CSI ribbon to Pi Zero 2 W (gentle 90° sweep, no crease), (b) NeoPixel female DuPont leads onto extender pins **2 (`5V`)**, **6 (`GND`)**, **12 (`GPIO 18`)**, and (c) LiPo `JST-PH 2.0` last after re-verifying `+`/`-` polarity.
-8. Run the pre-sealing checks in [WIRING.md](WIRING.md#pre-sealing-smoke-tests), then snap `lid_pi_hood` into `lid_base_frame` (all 6 clips), fit onto `electronics_box`, and hand-tighten the `4×` M3 thumbscrews (`M3 × 10 mm`).
+8. Run the pre-sealing checks in [WIRING.md](WIRING.md#pre-sealing-smoke-tests), then snap `lid_pi_hood` into `lid_base_frame` (all 6 clips), fit onto `electronics_box`, and fasten the `4×` radial M3 lid bolts (`M3 × 8–10 mm`).
 
 ## Closed-Case USB-C Charging
 
