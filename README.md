@@ -20,7 +20,7 @@ Battery-powered optical water meter reader for Home Assistant, built for a **Sen
 | Battery | 3.7 V 10,000 mAh 1S LiPo (`~113 × 62 × 11 mm`, JST-PH 2.0) |
 | Camera & lens | Raspberry Pi HQ Camera V1.0 (IMX477, tripod mount removed) + Arducam `LN033` (`M23356H09`) `3.56 mm` M12 lens + `150 mm` Pi Zero CSI ribbon |
 | Lighting | 68 mm 16-LED WS2812B NeoPixel ring (`WCMCU-2812B-16`) + 3× female DuPont leads |
-| Enclosure & hardware | 4 support-free 3D-printed plates (`~310–355 g` matte-black + PETG + white filament), M2 / M2.5 / M3 bolts & hex nuts — see [hardware/README.md](hardware/README.md) |
+| Enclosure & hardware | 4 support-free 3D-printed plates (`~305–350 g` matte-black + PETG + white filament), M2 / M2.5 / M3 bolts & hex nuts — see [hardware/README.md](hardware/README.md) |
 
 ## Architecture
 

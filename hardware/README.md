@@ -12,11 +12,11 @@ Parametric OpenSCAD enclosure in [sensus820_aquatrack_mount.scad](3d_models/sens
 | HQ Camera V1.0 | `36.0 mm` M12 collar (tripod block detached) | Tier 1 (`Z = 2.6..12.5 mm`), `37.0 mm` lens bore with `-X`/`+Y` lug notches, underside M2.5 head recesses |
 | 10,000 mAh LiPo | `~113–114 × 62–63 × 11 mm` | Tier 2 (`Z = 12.5..24.7 mm`), enclosed `115.5 × 64.4 × 12.2 mm` bay under `pi_carrier_plate` |
 | Pi Zero 2 W + `12 mm` extender + Witty Pi 4 L3V7 | `30.0 mm` stack; `45.0 mm` w/ bent female DuPont; `150 mm` CSI | Edge-on vertical `pi_carrier_plate` (`-X` wedge tongue, `2× M3` `+X`), `+10.5 mm` DuPont clearance, `2× 1.5 mm` landing pads under Witty Pi for USB-C plug-in load, `JST-PH 2.0` facing `+X` chute |
-| 2-piece stepped lid | `lid_base_frame` + `lid_pi_hood` + optional `usbc_dust_plug` | `4×` radial M3 thumbscrew ears (12, 6, 3, 9 o'clock), `6×` integral hood snap clips on 45° beveled seat, `17.5 × 6.8 mm` rear USB-C cutout, `-X` button slot, top/bottom TP4056 chimney vents (showing charge LEDs) |
+| 2-piece stepped lid | `lid_base_frame` + `lid_pi_hood` | `4×` radial M3 thumbscrew ears (12, 6, 3, 9 o'clock), `6×` integral hood snap clips on 45° beveled seat, `17.5 × 6.8 mm` rear USB-C cutout, `-X` button slot, top/bottom TP4056 chimney vents (showing charge LEDs) |
 
 ## Print Plates and Slicer Settings
 
-Pre-exported watertight STLs live in [3d_models/stl_output/](3d_models/stl_output) (`4` ready-to-slice plates + `9` individual STLs; `~310–355 g` total). All plates are oriented flat for **0% supports** on a `0.4 mm` nozzle.
+Pre-exported watertight STLs live in [3d_models/stl_output/](3d_models/stl_output) (`4` ready-to-slice plates + `8` individual STLs; `~305–350 g` total). All plates are oriented flat for **0% supports** on a `0.4 mm` nozzle.
 
 > **Note on `electronics_lid.stl`:** `stl_output/electronics_lid.stl` is an assembled preview of `lid_base_frame` + `lid_pi_hood` and is not intended for printing. Print **Plate 2B** (or `lid_base_frame.stl` + `lid_pi_hood.stl` separately).
 
@@ -24,13 +24,13 @@ Pre-exported watertight STLs live in [3d_models/stl_output/](3d_models/stl_outpu
 | :--- | :--- | :---: | :--- | :--- |
 | **Plate 1** — [plate_1_matte_black_shroud.stl](3d_models/stl_output/plate_1_matte_black_shroud.stl) | Matte Black PETG or PLA (reduces dial glare) | `108 × 101 × 86 mm`<br>`~122 g` | `shroud_tube` | `0.20 mm`, 3 walls, 20% infill, supports OFF |
 | **Plate 2** — [plate_2_structural_mount_and_box.stl](3d_models/stl_output/plate_2_structural_mount_and_box.stl) | PETG (recommended for garage humidity/temp) | `150 × 160 × 34 mm`<br>`~126 g` | `electronics_box`, `pi_carrier_plate` | `0.20 mm`, 3–4 walls, 25% infill, supports OFF, optional 3–5 mm brim |
-| **Plate 2B** — [plate_2b_electronics_lid.stl](3d_models/stl_output/plate_2b_electronics_lid.stl) | PETG (recommended for `1–1.5 W` TP4056 heat) | `150 × 157 × 30 mm`<br>`~56 g` | `lid_base_frame`, `lid_pi_hood`, `usbc_dust_plug` (optional) | `0.20 mm`, 3–4 walls (solid snap clips), 20% infill, supports OFF, Arachne recommended |
+| **Plate 2B** — [plate_2b_electronics_lid.stl](3d_models/stl_output/plate_2b_electronics_lid.stl) | PETG (recommended for `1–1.5 W` TP4056 heat) | `150 × 157 × 30 mm`<br>`~55 g` | `lid_base_frame`, `lid_pi_hood` | `0.20 mm`, 3–4 walls (solid snap clips), 20% infill, supports OFF, Arachne recommended |
 | **Plate 3** — [plate_3_white_diffuser_ring.stl](3d_models/stl_output/plate_3_white_diffuser_ring.stl) | White / Natural PLA or PETG | `69 × 69 × 0.6 mm`<br>`~1 g` | `diffuser_ring` | `0.20 mm` (3 solid layers), 100% infill, supports OFF |
 
 - **Keep supports disabled**: All overhangs are `≤ 45°`; enabling supports can fuse the `1.0 mm` flex slots beside `lid_pi_hood`'s 6 snap clips.
-- **First-layer compensation**: Enable `0.1–0.15 mm` elephant-foot compensation so the 45° hood seat, M3 hex traps, and `usbc_dust_plug` fit cleanly.
+- **First-layer compensation**: Enable `0.1–0.15 mm` elephant-foot compensation so the 45° hood seat and M3 hex traps fit cleanly.
 
-To regenerate all 4 plates and 9 individual STLs from OpenSCAD (uses local OpenSCAD or Docker `openscad/openscad:bookworm`):
+To regenerate all 4 plates and 8 individual STLs from OpenSCAD (uses local OpenSCAD or Docker `openscad/openscad:bookworm`):
 
 ```bash
 cd hardware/3d_models
@@ -84,5 +84,5 @@ Open `sensus820_aquatrack_mount.scad` with `render_part = "exploded"`, `"assembl
 
 Charge at ambient temperatures `≥ 5 °C` (every ~6–12 months depending on wake interval):
 1. Leave AquaTrack mounted and closed on the meter — Witty Pi 4 L3V7 charges at up to `1 A` while keeping scheduled wakes running (`REG 22 = 0` prevents unwanted plug-in boots).
-2. Pinch the side grip ridges on `usbc_dust_plug` (if fitted) to release its snap clips and remove it, then plug a 5 V / 2 A+ USB-C wall charger into the exposed `+Z` USB-C port (a 90° cable keeps clearance tight; note many power banks auto-shut off during the low-current CV taper).
-3. Check the Blue (`CHRG`) / Green (`FULL`) LEDs through the top (`+Y`) vent slots (~10–12 h at 1 A), then unplug and push `usbc_dust_plug` back in until both side clips click behind the roof.
+2. Plug a 5 V / 2 A+ USB-C wall charger into the exposed `+Z` USB-C port (a 90° cable keeps clearance tight; note many power banks auto-shut off during the low-current CV taper).
+3. Check the Blue (`CHRG`) / Green (`FULL`) LEDs through the top (`+Y`) vent slots (~10–12 h at 1 A), then unplug when finished.

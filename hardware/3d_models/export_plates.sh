@@ -60,7 +60,6 @@ PARTS=(
   electronics_lid
   lid_base_frame
   lid_pi_hood
-  usbc_dust_plug
   thumbscrew_knobs
   diffuser_ring
 )
