@@ -993,37 +993,149 @@ module electronics_lid() {
 }
 
 // ============================================================================
-// PART 4C: Optional Snap-In USB-C Dust Plug (Prints Flat on Plate 2B, 0% Sup!)
+// PART 4C: Pinch-Release Snap-In USB-C Dust Plug (Prints On-Side, 0% Sup!)
 // ============================================================================
-// Press-fits cleanly into the 17.5 x 6.8 mm rear USB-C port between garage
-// charges (stops >1.0 mm clear of Witty Pi's USB-C metal shell). Delete in your
-// slicer if you prefer leaving the charging port open.
-module usbc_dust_plug() {
-    plug_w = lid_usbc_w - 0.45;  // 17.05 mm (0.225 mm/side slip fit)
-    plug_h = lid_usbc_h - 0.45;  // 6.35 mm
-    plug_r = lid_usbc_r - 0.25;  // 2.15 mm
-    flange_t = 1.4;
-    stem_h = 2.8;                // Penetrates 2.2 mm roof + 0.6 mm grip, staying >1.0 mm clear of J1 USB-C!
+// Drop-in compliant arch pinch-clip for the existing 17.5 x 6.8 mm USB-C roof
+// cutout (no lid reprint needed!). Prints on its flat -Y edge (X-Z flex plane
+// flat on the bed) so filament perimeters run continuously along the spring
+// arms -> ~0.7% peak strain (zero layer-delamination risk!).
+//   - Push straight in to click both ±X barbs (0.65 mm positive hook) behind
+//     the 2.2 mm roof inner face; outer stop shoulders seat flush on the roof.
+//   - Pinch the ribbed ±X grip pads together to retract both barbs & remove.
+//   - Stops at Z_in = 4.10 mm (Z_box = 59.8 mm -> +0.8 mm above Witty Pi PCB,
+//     and legs stay at |X| >= 6.3 mm -> +1.8 mm clear of J1 USB-C at ±4.47 mm).
+module _usbc_dust_plug_installed() {
+    // Installed frame: X = slot width (±8.75), Y = slot height (±3.40),
+    // Z = 0 at lid outer roof face (+Z goes INSIDE lid, -Z goes OUTSIDE lid).
+    plug_half_y = 3.10;   // 6.20 mm height (0.30 mm/side slip clearance in 6.80 mm slot)
+    x_base      = 7.30;   // Outer X at |Y| = 3.10 mm (clears r=2.4 stadium corner 7.51 mm)
+    x_shank_in  = 6.30;   // Inner shank face (1.00 mm solid wall flat on bed; 1.60 mm flex gap)
+    x_shank_out = 8.40;   // Outer shank face (0.35 mm/side slip clearance inside ±8.75 mm bore)
+    x_barb_out  = 9.40;   // Positive snap barb (+0.65 mm engagement behind ±8.75 mm roof wall!)
+    x_flange    = 10.60;  // Outer roof stop shoulder (+0.85 mm past ±9.75 mm outer chamfer!)
+    x_flex_in   = 7.35;   // Upper flex arm inner face
+    x_flex_out  = 8.55;   // Upper flex arm outer face (1.20 mm = 3x 0.4 mm walls)
+    z_arch_top  = -7.65;  // Outer bridge face (sticks 7.65 mm out from lid roof)
+    z_arch_bot  = -6.40;  // Arch thickness = 1.25 mm
+    z_flange_hi = -1.50;  // Stop shoulder height
+    z_ledge     = 2.35;   // 2.20 mm roof + 0.15 mm positive snap clearance
+    z_barb_hi   = 2.48;   // Crisp ~83° retaining hook
+    z_barb_lo   = 2.85;   // 0.37 mm barb peak flat
+    z_tip       = 4.10;   // Lead-in tip (Z_box = 59.8 mm -> +0.8 mm above Witty Pi PCB!)
+    core_half_x = 4.70;   // Center dust-seal core (stops at Z = 1.80 -> +2.2 mm above J1 USB-C!)
+    spine_hw    = 1.80;   // Center spine width = 3.60 mm
 
-    difference() {
+    // 2D X-Z compliant arch pinch-clip profile (2D X -> X, 2D Y -> Z_in)
+    module _plug_profile_2d() {
         union() {
-            // Outer flush flange with subtle fingernail lift edge
-            chamfered_rounded_rect(lid_usbc_w + 3.2, lid_usbc_h + 3.2, flange_t, lid_usbc_r + 1.2, ch_top = 0.4);
-            // Tapered stadium stem
-            translate([0, 0, flange_t - 0.1])
-                chamfered_rounded_rect(plug_w, plug_h, stem_h + 0.1, plug_r, ch_top = 0.6);
-            // 2x Gentle friction-fit retention ribs on ±X ends (0.20 mm radial snap interference)
+            // 1. Top arch bridge (exact 1.25 mm thickness: z_arch_top..z_arch_bot, R=1.2 mm outer corners!)
+            intersection() {
+                hull() {
+                    for (sx = [-1, 1])
+                        translate([sx * (x_flex_out - 1.2), z_arch_top + 1.2])
+                            circle(r = 1.2, $fn = 24);
+                    translate([0, z_arch_bot])
+                        square([x_flex_out * 2, 0.2], center = true);
+                }
+                translate([0, (z_arch_top + z_arch_bot) / 2])
+                    square([x_flex_out * 2 + 1.0, z_arch_bot - z_arch_top], center = true);
+            }
+            // Central spine connecting arch to dust-seal core
+            translate([-spine_hw, z_arch_bot - 0.1])
+                square([spine_hw * 2, -z_arch_bot - 1.4]);
+            // Fillets at arch-to-spine & arch-to-leg inner corners (eliminate stress risers!)
             for (sx = [-1, 1]) {
-                translate([sx * (plug_w/2 - 0.05), 0, flange_t + 1.2])
-                    rotate([90, 0, 0])
-                        cylinder(d = 0.7, h = 2.0, center = true, $fn = 16);
+                // Spine-to-arch fillet (R = 1.0 mm)
+                difference() {
+                    translate([sx > 0 ? spine_hw - 0.1 : -spine_hw - 1.0, z_arch_bot - 0.05])
+                        square([1.1, 1.05]);
+                    translate([sx * (spine_hw + 1.0), z_arch_bot + 1.0])
+                        circle(r = 1.0, $fn = 24);
+                }
+                // Leg-to-arch inner fillet (R = 1.0 mm)
+                difference() {
+                    translate([sx > 0 ? x_flex_in - 1.0 : -x_flex_in - 0.1, z_arch_bot - 0.05])
+                        square([1.1, 1.05]);
+                    translate([sx * (x_flex_in - 1.0), z_arch_bot + 1.0])
+                        circle(r = 1.0, $fn = 24);
+                }
+            }
+            // Central dust-seal core (9.4 mm wide, Z_in = -1.60..+1.80 mm, chamfered inner corners)
+            polygon([
+                [-core_half_x, -1.60],
+                [ core_half_x, -1.60],
+                [ core_half_x,  1.30],
+                [ core_half_x - 0.50, 1.80],
+                [-core_half_x + 0.50, 1.80],
+                [-core_half_x,  1.30]
+            ]);
+
+            // 2. Symmetric ±X compliant spring legs, tactile pinch ridges, stop shoulders & snap barbs
+            for (sx = [-1, 1]) {
+                scale([sx, 1]) {
+                    polygon([
+                        [x_flex_in,  z_arch_bot - 0.05],
+                        [x_flex_out, z_arch_bot - 0.05],
+                        [x_flex_out, z_flange_hi],
+                        [x_flange,  -0.75],
+                        [x_flange,   0.00],
+                        [x_shank_out, 0.00],
+                        [x_shank_out, z_ledge],
+                        [x_barb_out,  z_barb_hi],
+                        [x_barb_out,  z_barb_lo],
+                        [7.80,        z_tip],
+                        [x_shank_in,  z_tip],
+                        [x_shank_in,  0.00],
+                        [x_flex_in,   z_flange_hi]
+                    ]);
+                    // 3x Tactile finger-pinch grip ridges on outer flex arm
+                    for (rz = [-5.3, -4.0, -2.7]) {
+                        polygon([
+                            [x_flex_out - 0.05, rz - 0.45],
+                            [x_flex_out + 0.60, rz],
+                            [x_flex_out - 0.05, rz + 0.45]
+                        ]);
+                    }
+                }
             }
         }
-        // Small 45° chamfered fingernail pry notch on -X flange edge (0% overhang!)
-        translate([-(lid_usbc_w + 3.2)/2 - 0.1, 0, 0])
-            rotate([0, 45, 0])
-                cube([1.6, 3.6, 1.6], center = true);
     }
+
+    // Extrude 2D X-Z profile along Y (-plug_half_y..+plug_half_y) and clip ONLY the inside-hole
+    // portion (Z_in > 0) with a 45.0° X-Y prism matching lid_pi_hood's r=2.4 mm stadium corners!
+    intersection() {
+        rotate([90, 0, 0])
+            linear_extrude(height = plug_half_y * 2, center = true)
+                _plug_profile_2d();
+
+        union() {
+            // Outside-lid half (Z_in <= 0): full 6.20 mm flat height across entire width
+            translate([0, 0, -10.0])
+                cube([30.0, plug_half_y * 2 + 1.0, 20.0], center = true);
+            // Inside-lid half (Z_in > 0): exact 45.0° Y-beveled envelope clearing r=2.4 stadium corners
+            //   (|X| = 7.30 mm at |Y| = 3.10 -> |X| = 9.40 mm at |Y| <= 1.00 mm => exact 45.0° overhang!)
+            translate([0, 0, -0.001])
+                linear_extrude(height = z_tip + 1.0)
+                    polygon([
+                        [-x_base,      -plug_half_y],
+                        [ x_base,      -plug_half_y],
+                        [ x_barb_out,  -(plug_half_y - (x_barb_out - x_base))],
+                        [ x_barb_out,   (plug_half_y - (x_barb_out - x_base))],
+                        [ x_base,       plug_half_y],
+                        [-x_base,       plug_half_y],
+                        [-x_barb_out,   (plug_half_y - (x_barb_out - x_base))],
+                        [-x_barb_out,  -(plug_half_y - (x_barb_out - x_base))]
+                    ]);
+        }
+    }
+}
+
+module usbc_dust_plug() {
+    // Oriented flat on its -Y edge (X-Z flex plane on Z_print = 0, centered in XY -> 0% supports!)
+    // Footprint: 21.2 x 11.75 x 6.20 mm
+    translate([0, 1.775, 3.10])
+        rotate([-90, 0, 0])
+            _usbc_dust_plug_installed();
 }
 
 // ============================================================================
@@ -1109,7 +1221,7 @@ module plate_2b_lid() {
     // PLATE 2B (PETG recommended; 100% 0% SUPPORTS! Compact 150 x 157 mm footprint — fits 180 x 180 mm+ beds!):
     //   1. lid_base_frame  (150 x 83 x 14.0 mm incl. 4x radial ears) — upside-down flat on Z_lid=14.0 deck at Z=0
     //   2. lid_pi_hood     (98.3 x 63.8 x 30.4 mm) — upside-down flat on rear USB-C roof at Z=0
-    //   3. usbc_dust_plug  (20.7 x 10.0 x 4.2 mm) — optional press-fit dust cap flat at Z=0
+    //   3. usbc_dust_plug  (21.2 x 11.75 x 6.2 mm) — optional pinch-release snap-in dust clip on-side at Z=0
     translate([0, 42, lid_base_h])
         rotate([180, 0, 0])
             lid_base_frame();

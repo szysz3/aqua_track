@@ -9,7 +9,7 @@
 //   2. lid_pi_hood    — 98.3 x 63.8 x 30.4 mm Pi/Witty/CSI ridge w/ 45° DuPont ramp,
 //                       6x integral snap clips, slim rear USB-C port (17.5 x 6.8 mm),
 //                       -X button slot, and top/bottom passive TP4056 chimney vents (0% supports)
-//   3. usbc_dust_plug — optional press-fit dust cap for the rear USB-C port (0% supports)
+//   3. usbc_dust_plug — optional pinch-release snap-in dust clip for the rear USB-C port (0% supports)
 
 use <../sensus820_aquatrack_mount.scad>
 

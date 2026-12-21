@@ -84,5 +84,5 @@ Open `sensus820_aquatrack_mount.scad` with `render_part = "exploded"`, `"assembl
 
 Charge at ambient temperatures `≥ 5 °C` (every ~6–12 months depending on wake interval):
 1. Leave AquaTrack mounted and closed on the meter — Witty Pi 4 L3V7 charges at up to `1 A` while keeping scheduled wakes running (`REG 22 = 0` prevents unwanted plug-in boots).
-2. Remove `usbc_dust_plug` (if fitted) and plug a 5 V / 2 A+ USB-C wall charger into the exposed `+Z` USB-C port (a 90° cable keeps clearance tight; note many power banks auto-shut off during the low-current CV taper).
-3. Check the Blue (`CHRG`) / Green (`FULL`) LEDs through the top (`+Y`) vent slots (~10–12 h at 1 A), then unplug and replace the dust plug.
+2. Pinch the side grip ridges on `usbc_dust_plug` (if fitted) to release its snap clips and remove it, then plug a 5 V / 2 A+ USB-C wall charger into the exposed `+Z` USB-C port (a 90° cable keeps clearance tight; note many power banks auto-shut off during the low-current CV taper).
+3. Check the Blue (`CHRG`) / Green (`FULL`) LEDs through the top (`+Y`) vent slots (~10–12 h at 1 A), then unplug and push `usbc_dust_plug` back in until both side clips click behind the roof.
