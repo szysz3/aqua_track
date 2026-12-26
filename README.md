@@ -6,6 +6,8 @@
 
 Battery-powered optical water meter reader for Home Assistant, built for a **Sensus 820** mechanical meter in an unpowered garage. A Raspberry Pi Zero 2 W wakes on an RTC schedule, illuminates the dial with an anti-glare LED subset, captures a photo, and uploads it with battery telemetry to a Dockerized FastAPI backend that combines deterministic Pillow pointer detection with a Vision LLM to read the meter to **1 L (`0.001 m³`)** precision.
 
+**Project site:** [szysz3.github.io/aqua_track](https://szysz3.github.io/aqua_track/)
+
 | Mounted on the meter | Cover off |
 | :---: | :---: |
 | ![White 3D-printed AquaTrack reader clamped onto a water meter between the pipes](docs/images/mounted-on-meter.jpg) | ![Mounted reader with the cover off, showing the Witty Pi 4 L3V7 stacked on a Raspberry Pi Zero 2 W](docs/images/electronics-open.jpg) |

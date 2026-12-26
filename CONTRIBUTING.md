@@ -28,7 +28,7 @@ GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) also valid
 ## Conventions
 
 - **No secrets or live state in git**: Keep `backend/.env`, `home_assistant/secrets.yaml`, `*.db*`, captured JPEGs, and `edge_config.json` untracked.
-- **Keep docs synchronized**: Update the relevant `README.md` whenever changing env vars, API contracts, safety guards, or hardware dimensions.
+- **Keep docs synchronized**: Update the relevant `README.md` and the project site (`docs/index.html`) whenever changing env vars, API contracts, safety guards, or hardware dimensions.
 - **Preserve core invariants**:
   - Never emit `0.0` for uninitialized `reading_m3` (prevents Home Assistant `total_increasing` spikes).
   - Keep `capture_and_push.py` maintenance flags and future-`ALARM1` verification intact.

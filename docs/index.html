@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AquaTrack: battery-powered water meter reader for Home Assistant</title>
+<meta name="description" content="Battery-powered optical reader that brings a Sensus 820 water meter into Home Assistant with 1 L precision. Open source hardware, firmware and backend.">
+<link rel="canonical" href="https://szysz3.github.io/aqua_track/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AquaTrack">
+<meta property="og:description" content="Battery-powered optical reader that brings a Sensus 820 water meter into Home Assistant with 1 L precision. Open source hardware, firmware and backend.">
+<meta property="og:url" content="https://szysz3.github.io/aqua_track/">
+<meta property="og:image" content="https://szysz3.github.io/aqua_track/images/social-preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<style>
+:root{--face:#f5f5fa;--ink:#1c1648;--soft:#57527d;--print:#3b2a9e;--rule:#d2d0e4;--red:#cf2331;--night:#0b1220;--gutter:clamp(20px,5vw,56px);
+--din:"DIN Alternate","Bahnschrift","DIN 2014","Roboto Condensed","Arial Narrow",sans-serif;--text:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth;color-scheme:light}
+body{margin:0;background:var(--face);color:var(--ink);font:17px/1.6 var(--text)}
+.wrap{max-width:1160px;margin:0 auto;padding-inline:var(--gutter)}
+h1,h2,h3{font-family:var(--din);line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(2.5rem,5.6vw,4.3rem);letter-spacing:-.015em}h2{font-size:clamp(1.8rem,3.4vw,2.6rem);letter-spacing:-.01em}h3{font-size:1.25rem;line-height:1.25}
+p{margin:0 0 1em;max-width:64ch}a{color:var(--print);text-underline-offset:3px}a:hover{color:var(--red)}
+:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+img{display:block;max-width:100%;height:auto}
+header .wrap{display:flex;flex-wrap:wrap;gap:6px 28px;align-items:baseline;padding-block:20px}
+header .name{font:700 1.35rem var(--din);color:var(--ink);text-decoration:none;margin-right:auto}
+nav{display:flex;flex-wrap:wrap;gap:4px 24px}nav a{color:var(--ink);text-decoration:none;padding-block:4px}nav a:hover{color:var(--red)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(28px,5vw,64px);align-items:center;padding-block:clamp(20px,4vw,48px) clamp(36px,5vw,64px)}
+.hero p{font-size:1.15rem;color:var(--soft);margin-block:22px 28px}
+.hero img{border-radius:6px}
+.go{display:flex;flex-wrap:wrap;gap:12px}
+.btn{font:700 1.05rem var(--din);padding:13px 22px;border-radius:4px;text-decoration:none;border:2px solid var(--print);color:var(--print)}
+.btn.main{background:var(--print);color:#fff}.btn:hover{background:var(--ink);border-color:var(--ink);color:#fff}
+.meter{border-block:2px solid var(--print)}
+.meter .wrap{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,15rem);gap:clamp(24px,4vw,56px);align-items:center;padding-block:30px}
+.reg{display:inline-flex;gap:3px;padding:5px;border:5px solid var(--print);background:#fff}
+.reg span{background:#0d0b1c;color:#f2f1f6;font:700 clamp(2rem,4vw,2.9rem)/1.25 var(--din);width:1.12em;text-align:center}
+.reg-box{margin:0;white-space:nowrap}.reg-box figcaption,.dial figcaption{font-size:.9rem;color:var(--soft);margin-top:8px}
+.m3{font:700 1.6rem var(--din);color:var(--print);margin-left:8px;vertical-align:bottom}
+.dials{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:470px;justify-self:center;width:100%}
+.dial{margin:0;text-align:center}.dial svg{width:100%;display:block}.dial b{display:block;font:700 1.05rem var(--din);color:var(--print)}
+.dial figcaption{margin-top:2px;line-height:1.35}
+.ticks line{stroke:var(--print);stroke-width:1.8}.nums text{font:700 10px var(--din);fill:var(--print);text-anchor:middle}.well{fill:#c9c8d8}.ptr{fill:var(--red)}.hub{fill:#8d1822}
+.sum{margin:0}.sum b{display:block;font:700 1.9rem/1.2 var(--din);font-variant-numeric:tabular-nums}
+section{padding-block:clamp(52px,8vw,96px)}.lead{color:var(--soft);margin-top:14px;font-size:1.08rem}
+.steps{list-style:none;margin:36px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4vw,48px)}
+.steps li{border-top:2px solid var(--print);padding-top:16px}.steps p{margin:8px 0 0;color:var(--soft)}
+.night{background:var(--night);color:#e4e8f2}.night .lead{color:#a9b4c9}.night a{color:#7dd3fc}
+.scroll{overflow-x:auto;margin-top:32px}.scroll img{min-width:760px;width:100%;max-width:none}
+.shot{margin-top:36px;border-radius:8px;border:1px solid #26344f}
+.photos{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(16px,2.4vw,28px);margin-top:36px}
+.photos figure{margin:0;grid-column:span 2}.photos .wide{grid-column:span 3}
+.photos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px}.photos .wide img{aspect-ratio:8/5}
+.photos figcaption{font-size:.95rem;color:var(--soft);margin-top:10px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(32px,5vw,72px)}
+.need{padding:0;margin:22px 0 0;list-style:none}.need li{padding-block:11px;border-top:1px solid var(--rule)}
+.tbl{overflow-x:auto;margin-top:22px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:.98rem}
+th,td{text-align:left;padding:11px 14px 11px 0;border-top:1px solid var(--rule);font-weight:400}thead th{font:700 .98rem var(--din);border-top:0;vertical-align:bottom}.on>*{font-weight:700}
+.note{font-size:.93rem;color:var(--soft);margin-top:16px}
+.setup{border-top:1px solid var(--rule)}
+.do{list-style:none;counter-reset:n;padding:0;margin:34px 0 0}
+.do li{counter-increment:n;display:grid;grid-template-columns:3.2rem minmax(0,17rem) minmax(0,1fr);gap:8px 24px;padding-block:22px;border-top:1px solid var(--rule);align-items:start}
+.do li::before{content:counter(n);font:700 1.5rem/1.2 var(--din);background:#0d0b1c;color:#fff;width:2.3rem;text-align:center;padding-block:4px}
+.do h3{padding-top:7px}.do p{margin:6px 0 0}
+pre{margin:10px 0 0;background:#e8e7f2;padding:12px 14px;border-radius:4px;overflow-x:auto;font:.86rem/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+footer{background:var(--night);color:#a9b4c9;padding-block:36px;font-size:.95rem}footer a{color:#7dd3fc}footer p{max-width:80ch}footer p:last-child{margin:0}
+@media(max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}.meter .wrap{grid-template-columns:minmax(0,1fr)}.dials{justify-self:start}.steps{grid-template-columns:minmax(0,1fr)}.photos figure,.photos .wide{grid-column:span 3}
+.do li{grid-template-columns:3.2rem minmax(0,1fr)}.do li>div{grid-column:2}}
+@media(max-width:560px){.photos figure,.photos .wide{grid-column:1/-1}.dial figcaption{font-size:.82rem}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><a class="name" href="#top">AquaTrack</a><nav aria-label="Main"><a href="#how">How it works</a><a href="#build">Build</a><a href="#setup">Setup</a><a href="https://github.com/szysz3/aqua_track">GitHub</a></nav></div></header>
+<main id="top">
+<div class="wrap hero">
+<div><h1>Your old water meter, in Home Assistant</h1>
+<p>AquaTrack clamps onto a Sensus 820, photographs the dial every three hours, and turns each photo into a reading down to the litre. It runs for months on a battery, so the meter can sit in an unpowered garage.</p>
+<div class="go"><a class="btn main" href="#setup">Build your own</a><a class="btn" href="https://github.com/szysz3/aqua_track">View on GitHub</a></div></div>
+<img src="images/mounted-on-meter.jpg" width="1400" height="1120" alt="White 3D-printed AquaTrack reader clamped onto a water meter between the pipes">
+</div>
+<div class="meter"><div class="wrap">
+<figure class="reg-box"><span class="reg" role="img" aria-label="Rollers showing 01335"><span>0</span><span>1</span><span>3</span><span>3</span><span>5</span></span><span class="m3">m³</span><figcaption>Rollers: whole cubic metres</figcaption></figure>
+<div class="dials"><figure class="dial"><svg viewBox="0 0 100 100" role="img" aria-label="Red pointer at 7 on the x0,1 dial"><g class="ticks"><line x1="50" y1="17" x2="50" y2="23" transform="rotate(0 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(36 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(72 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(108 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(144 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(180 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(216 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(252 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(288 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(324 50 50)"/></g><g class="nums"><text x="50.0" y="12.6">0</text><text x="74.1" y="20.4">1</text><text x="89.0" y="40.9">2</text><text x="89.0" y="66.3">3</text><text x="74.1" y="86.8">4</text><text x="50.0" y="94.6">5</text><text x="25.9" y="86.8">6</text><text x="11.0" y="66.3">7</text><text x="11.0" y="40.9">8</text><text x="25.9" y="20.4">9</text></g><circle class="well" cx="50" cy="50" r="25"/><g transform="rotate(267.5 50 50)"><path class="ptr" d="M50 21 L57.5 43 A10.5 10.5 0 1 1 42.5 43 Z"/></g><circle class="hub" cx="50" cy="50" r="3"/></svg><figcaption><b>×0,1</b>hundreds of litres</figcaption></figure><figure class="dial"><svg viewBox="0 0 100 100" role="img" aria-label="Red pointer at 4 on the x0,01 dial"><g class="ticks"><line x1="50" y1="17" x2="50" y2="23" transform="rotate(0 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(36 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(72 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(108 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(144 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(180 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(216 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(252 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(288 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(324 50 50)"/></g><g class="nums"><text x="50.0" y="12.6">0</text><text x="74.1" y="20.4">1</text><text x="89.0" y="40.9">2</text><text x="89.0" y="66.3">3</text><text x="74.1" y="86.8">4</text><text x="50.0" y="94.6">5</text><text x="25.9" y="86.8">6</text><text x="11.0" y="66.3">7</text><text x="11.0" y="40.9">8</text><text x="25.9" y="20.4">9</text></g><circle class="well" cx="50" cy="50" r="25"/><g transform="rotate(154.8 50 50)"><path class="ptr" d="M50 21 L57.5 43 A10.5 10.5 0 1 1 42.5 43 Z"/></g><circle class="hub" cx="50" cy="50" r="3"/></svg><figcaption><b>×0,01</b>tens of litres</figcaption></figure><figure class="dial"><svg viewBox="0 0 100 100" role="img" aria-label="Red pointer at 3 on the x0,001 dial"><g class="ticks"><line x1="50" y1="17" x2="50" y2="23" transform="rotate(0 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(36 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(72 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(108 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(144 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(180 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(216 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(252 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(288 50 50)"/><line x1="50" y1="17" x2="50" y2="23" transform="rotate(324 50 50)"/></g><g class="nums"><text x="50.0" y="12.6">0</text><text x="74.1" y="20.4">1</text><text x="89.0" y="40.9">2</text><text x="89.0" y="66.3">3</text><text x="74.1" y="86.8">4</text><text x="50.0" y="94.6">5</text><text x="25.9" y="86.8">6</text><text x="11.0" y="66.3">7</text><text x="11.0" y="40.9">8</text><text x="25.9" y="20.4">9</text></g><circle class="well" cx="50" cy="50" r="25"/><g transform="rotate(108.0 50 50)"><path class="ptr" d="M50 21 L57.5 43 A10.5 10.5 0 1 1 42.5 43 Z"/></g><circle class="hub" cx="50" cy="50" r="3"/></svg><figcaption><b>×0,001</b>litres</figcaption></figure></div>
+<p class="sum"><b>1335.743 m³</b>The rollers and three red pointers combine into one reading.</p>
+</div></div>
+
+<section id="how"><div class="wrap">
+<h2>From dial to dashboard</h2>
+<ol class="steps">
+<li><h3>Wake and photograph</h3><p>A Raspberry Pi Zero 2 W wakes on a clock schedule, lights the dial from angles that avoid glare, takes a photo, and uploads it. It powers off only after confirming its next wakeup.</p></li>
+<li><h3>Read it two ways</h3><p>Your own Docker server finds the red pointers with image processing while a Vision LLM reads the whole dial. The two are cross-checked, and implausible results are set aside for review.</p></li>
+<li><h3>Track and alert</h3><p>Home Assistant gets the total, daily use, cost since your last bill, battery level, and the photo behind the latest reading, with alerts for high usage or a silent reader.</p></li>
+</ol></div></section>
+
+<section class="night"><div class="wrap">
+<h2>Every number comes with its photo</h2>
+<p class="lead">The dashboard and its custom cards are included. If a reading looks odd, tap the photo and check the dial yourself.</p>
+<img class="shot" src="images/ha-dashboard.jpg" width="1800" height="1164" loading="lazy" alt="Home Assistant water dashboard with the current reading, daily use and cost, billing, the latest dial photo, and a daily consumption chart">
+<div class="scroll" tabindex="0" role="group" aria-label="System diagram, scrollable"><img src="images/architecture.svg" width="1000" height="432" loading="lazy" alt="System diagram: the battery-powered reader uploads photos to a Docker backend, which calls a Vision LLM and serves readings to Home Assistant"></div>
+<div class="scroll" tabindex="0" role="group" aria-label="Reading pipeline diagram, scrollable"><img src="images/ocr-pipeline.svg" width="1000" height="268" loading="lazy" alt="Reading pipeline: dial preprocessing, parallel pointer detection and Vision LLM reading, reconciliation, then storage or quarantine"></div>
+</div></section>
+
+<section id="build"><div class="wrap">
+<h2>Printed, wired, clamped on</h2>
+<p class="lead">Everything prints without supports and closes with M3 bolts. The battery charges over USB-C while the reader stays on the meter.</p>
+<div class="photos">
+<figure class="wide"><img src="images/electronics-open.jpg" width="1400" height="1120" loading="lazy" alt="Mounted reader with the cover off, showing the Witty Pi stacked on the Raspberry Pi"><figcaption>Cover off: Witty Pi 4 L3V7 on a Raspberry Pi Zero 2 W</figcaption></figure>
+<figure class="wide"><img src="images/header-wiring.jpg" width="1400" height="801" loading="lazy" alt="Open enclosure showing the LED ring leads on the header and the battery plug"><figcaption>Three LED wires, one battery plug, one camera ribbon</figcaption></figure>
+<figure><img src="images/printed-parts.jpg" width="1200" height="1200" loading="lazy" alt="Shroud tube, electronics box, lid frame, Pi hood, and Pi carrier plate"><figcaption>Printed parts, without the thin LED diffuser</figcaption></figure>
+<figure><img src="images/led-ring-and-lens.jpg" width="1000" height="1000" loading="lazy" alt="View into the shroud: camera lens surrounded by the diffused LED ring"><figcaption>What the meter sees: lens and LED ring</figcaption></figure>
+<figure><img src="images/side-profile.jpg" width="1000" height="1000" loading="lazy" alt="Side view of the assembled reader"><figcaption>Shroud, battery box, and vented cover</figcaption></figure>
+</div>
+<p class="note">This unit is printed all in white. Matte black is recommended for the shroud because it reflects less light onto the dial.</p>
+</div></section>
+
+<section class="setup"><div class="wrap two">
+<div><h2>What you need</h2>
+<ul class="need">
+<li>A <b>Sensus 820</b> meter. Others need changes to the mount, the pointer geometry, and the prompt.</li>
+<li>Raspberry Pi Zero 2 W, Witty Pi 4 L3V7, HQ Camera with a 3.56 mm M12 lens, 16-LED ring, and a 10 Ah LiPo. See the <a href="https://github.com/szysz3/aqua_track#hardware-bom">full parts list</a>.</li>
+<li>A 3D printer with a 180 × 180 mm bed, and a soldering iron for the LED ring’s three wires.</li>
+<li>An always-on machine for Docker, plus Home Assistant.</li>
+<li>Your own API key for an OpenAI-compatible Vision LLM. Dial photos are sent to that provider.</li>
+</ul></div>
+<div><h2>What it costs to run</h2>
+<div class="tbl"><table><thead><tr><th scope="col">Photo every</th><th scope="col">Photos a day</th><th scope="col">Battery life</th><th scope="col">LLM, 30 days</th></tr></thead><tbody><tr><th scope="row">6 hours</th><td>4</td><td>~11–13 months</td><td>$0.71</td></tr><tr><th scope="row">4 hours</th><td>6</td><td>~8–10 months</td><td>$1.07</td></tr><tr class=on><th scope="row">3 hours (default)</th><td>8</td><td>~7.5–9 months</td><td>$1.43</td></tr><tr><th scope="row">2 hours</th><td>12</td><td>~6–7.5 months</td><td>$2.14</td></tr><tr><th scope="row">1 hour</th><td>24</td><td>~3.5–4.5 months</td><td>$4.28</td></tr></tbody></table></div>
+<p class="note">Estimates for a 10 Ah battery at 5–15 °C and one example model’s list price. <a href="https://github.com/szysz3/aqua_track#operating-profile">See the assumptions</a>.</p></div>
+</div></section>
+
+<section id="setup" class="setup"><div class="wrap">
+<h2>Set it up</h2>
+<ol class="do">
+<li><h3>Print and wire</h3><div><p>Download the four print plates from the <a href="https://github.com/szysz3/aqua_track/releases/latest">latest release</a>, then follow the <a href="https://github.com/szysz3/aqua_track/blob/main/hardware/README.md">enclosure</a> and <a href="https://github.com/szysz3/aqua_track/blob/main/hardware/WIRING.md">wiring</a> guides. Check the battery plug’s polarity before connecting it.</p></div></li>
+<li><h3>Start the backend</h3><div><p>On your Docker machine. Details in the <a href="https://github.com/szysz3/aqua_track/blob/main/backend/README.md">backend guide</a>.</p><pre><code>git clone https://github.com/szysz3/aqua_track.git
+cd aqua_track
+./backend/scripts/setup.sh</code></pre></div></li>
+<li><h3>Set up the Pi and focus the lens</h3><div><p>One command installs everything over SSH. The <a href="https://github.com/szysz3/aqua_track/blob/main/water_meter_reader/README.md">reader guide</a> covers live focusing and test photos.</p><pre><code>./water_meter_reader/scripts/deploy_to_rpi.sh &lt;pi_user&gt;@&lt;pi_host&gt; \
+  --backend-url http://&lt;DOCKER_HOST_IP&gt;:8080</code></pre></div></li>
+<li><h3>Switch to battery</h3><div><p>Charge it, clamp it on, and leave maintenance mode using the <a href="https://github.com/szysz3/aqua_track#quick-start">go-live command</a>.</p></div></li>
+<li><h3>Add it to Home Assistant</h3><div><p>Install the package, cards, and dashboard from the <a href="https://github.com/szysz3/aqua_track/blob/main/home_assistant/README.md">Home Assistant guide</a>.</p></div></li>
+</ol>
+<p class="note">Keep the backend on a trusted home network. It is not designed to be exposed to the internet.</p>
+</div></section>
+</main>
+<footer><div class="wrap">
+<p><a href="https://github.com/szysz3/aqua_track">Source code</a> under <a href="https://github.com/szysz3/aqua_track/blob/main/LICENSE">GPL-3.0</a>. Found a problem? <a href="https://github.com/szysz3/aqua_track/issues">Open an issue</a> or <a href="https://github.com/szysz3/aqua_track/blob/main/SECURITY.md">report a vulnerability</a>.</p>
+<p>AquaTrack is an independent project, not affiliated with or endorsed by Sensus, Raspberry Pi, or UUGear. If your water utility owns the meter, check its rules before attaching anything to it.</p>
+</div></footer>
+</body>
+</html>
