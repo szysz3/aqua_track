@@ -9,7 +9,7 @@ See [hardware/WIRING.md](../hardware/WIRING.md) for electrical connections and [
 1. **Low-power standby (`~0.30 mA`)**: Between wakes, Witty Pi 4 L3V7 cuts the 5V boost rail (`0.00 mA` NeoPixel standby draw). [scripts/setup_wittypi.sh](scripts/setup_wittypi.sh) disables the standby LED (`REG 20 = 0`) and dummy load (`REG 23 = 0`), sets pulse interval to `20 s` (`REG 18 = 20`), sets a `3.2 V` LiPo cutoff (`REG 19 = 32`), and on L3V7 (`fw 0x37`) sets `REG 22 = 0` so plugging in USB-C charges the LiPo without booting the Pi.
 2. **Direct GPIO 18 NeoPixel control ([led.py](led.py))**: Drives `rpi_ws281x` on `GPIO 18` (`PWM0`, DMA channel 10). Requires running as `root` (`/dev/mem`) and setting `dtparam=audio=off` in `/boot/firmware/config.txt` (applied by [scripts/optimize_battery_pi.sh](scripts/optimize_battery_pi.sh)).
 3. **Dark-garage capture ([capture_and_push.py](capture_and_push.py))**: Illuminates 6 asymmetric warm-white LEDs (`[1, 2, 3, 12, 13, 14]` at `22%`) before starting Picamera2, locks indoor AWB and centre-weighted AE (`EV -0.4`), checks central dial luminance in memory, and takes 1 corrective bracketed frame if clipped or dark.
-4. **I2C telemetry and remote config sync ([battery_telemetry.py](battery_telemetry.py))**: Reads Witty Pi voltage, load-compensated 1S LiPo `%` (`None` on USB-5V), `power_mode`, and `LM75B` temperature (`°C`). Reuses one `X-Capture-Id` across upload retries (no retry on `4xx`) and syncs `edge_config` from the backend (including `wake_interval_minutes` → `schedule.wpi`, while respecting custom non-AquaTrack schedules).
+4. **I2C telemetry and remote config sync ([battery_telemetry.py](battery_telemetry.py))**: Reads Witty Pi voltage, load-compensated 1S LiPo `%` (`None` on USB-5V), `power_mode`, and `LM75B` temperature (`°C`). Reuses one `X-Capture-Id` across upload retries (no retry on `4xx`) and syncs `edge_config` from the backend (including `wake_interval_minutes` → `schedule.wpi`, while respecting custom non-AquaTrack schedules). After each upload it also compares the system clock and RTC with the backend's HTTP `Date` header and, if either is off by more than `30 s`, corrects both and reschedules `ALARM1`. UUGear's `daemon.sh` turns NTP off, so nothing else fixes the clock after the LiPo was unplugged. Keep the Docker host's own clock synced.
 5. **Triple-guarded shutdown**: Waits for Witty Pi boot scripts (`syncTime.sh`, `beforeScript.sh`, `runScript.sh`) and verifies a valid RTC plus a **future** `ALARM1` over I2C before calling `sudo shutdown -h now`. If it is missing or unreadable, it re-runs the Witty Pi scheduler, then programs the RTC and `ALARM1` directly. If that fails too, it leaves shutdown to `ExecStopPost`, which tries again and then powers off to protect the battery. Backed by an `85 s` `SIGALRM` watchdog (`BaseException`) and systemd `TimeoutStartSec=120` + `ExecStopPost` (`--ensure-alarm` + shell fallback).
 
 > **LiPo polarity warning:** Before plugging the 10,000 mAh LiPo into Witty Pi 4 L3V7, verify red (`+`) and black (`-`) on the JST-PH 2.0 plug match the board's `+`/`-` silkscreen. Many third-party packs have reversed pins.
@@ -124,9 +124,11 @@ sudo ./aqua_env/bin/python capture_and_push.py --no-shutdown
    Confirm `--self-test` reports `fw=0x37`, `mode=battery`, valid LiPo `V`/`%`, and `ALARM1_armed=True`.
 3. Remove all maintenance flags and power off cleanly:
    ```bash
-   sudo rm -f /tmp/aquatrack_maintenance /boot/firmware/aquatrack_maintenance /boot/aquatrack_maintenance
-   sudo shutdown -h now
+   sudo ~/aqua_track/water_meter_reader/aqua_env/bin/python ~/aqua_track/water_meter_reader/capture_and_push.py --ensure-alarm \
+     && sudo rm -f /tmp/aquatrack_maintenance /boot/firmware/aquatrack_maintenance /boot/aquatrack_maintenance \
+     && sudo shutdown -h now
    ```
+   `--ensure-alarm` stops the command if no future wakeup is armed; shutting down without one would leave the Pi off.
 4. Verify the cycle: ~15–20 s after halt, all Pi and Witty Pi LEDs should go dark (5V rail cut). On the next scheduled wake (default 3h; or temporarily set `wake_interval_minutes=10` in `/setup` to test sooner), confirm Home Assistant shows `power_mode = battery`, a live battery `%`, and a clean halt ~30–40 s later.
 
 ## Maintenance Mode
@@ -142,7 +144,7 @@ sudo ./aqua_env/bin/python capture_and_push.py --no-shutdown
    touch /Volumes/bootfs/aquatrack_maintenance && diskutil eject /Volumes/bootfs
    ```
 3. Reinsert the microSD card and short-tap the **Witty Pi push button** to boot (USB-C alone does not boot because `REG 22 = 0`; do not plug USB power directly into the Pi Zero 2 W while Witty Pi is attached).
-   - If the button does not wake the Pi (MCU latched or weak USB-C supply), disconnect both USB-C and the LiPo JST-PH 2.0 plug for ~30 s, reconnect, and tap the button again. *(L3V7 has no coin cell, so `daemon.sh`/`syncTime.sh` re-syncs the RTC on boot.)*
+   - If the button does not wake the Pi (MCU latched or weak USB-C supply), disconnect both USB-C and the LiPo JST-PH 2.0 plug for ~30 s, reconnect, and tap the button again. *(L3V7 has no coin cell, so this resets the RTC; the next successful capture sets it again from the backend.)*
 4. SSH in normally. The boot-partition flag persists across reboots until removed.
 
 ### Exiting Maintenance Mode
@@ -151,9 +153,11 @@ sudo ./aqua_env/bin/python capture_and_push.py --no-shutdown
 2. Verify `--self-test` reports `fw=0x37`, `mode=battery`, and `ALARM1_armed=True`.
 3. Remove all maintenance flags and halt:
    ```bash
-   sudo rm -f /tmp/aquatrack_maintenance /boot/firmware/aquatrack_maintenance /boot/aquatrack_maintenance
-   sudo shutdown -h now
+   sudo ~/aqua_track/water_meter_reader/aqua_env/bin/python ~/aqua_track/water_meter_reader/capture_and_push.py --ensure-alarm \
+     && sudo rm -f /tmp/aquatrack_maintenance /boot/firmware/aquatrack_maintenance /boot/aquatrack_maintenance \
+     && sudo shutdown -h now
    ```
+   `--ensure-alarm` stops the command if no future wakeup is armed; shutting down without one would leave the Pi off.
 
 ## Troubleshooting
 
@@ -164,6 +168,7 @@ sudo ./aqua_env/bin/python capture_and_push.py --no-shutdown
 | Pi halts but Witty Pi keeps 5V on | `enable_uart=1` missing or serial console holding `TXD` | Re-run `./scripts/optimize_battery_pi.sh` and reboot; check `enable_uart=1` and `dtoverlay=disable-bt` in `config.txt`. |
 | Pi misses scheduled wake | `ALARM1` unarmed or `wittypi` daemon failed at boot | Run `sudo ./scripts/setup_wittypi.sh`, check `sudo systemctl status wittypi` (verify `/etc/init.d/wittypi` points to `~/wittypi/daemon.sh`, not `/tmp/wittypi`), and re-run `--self-test`. *(Note: after a mid-cycle manual boot, `runScript.sh` schedules the next full boundary.)* |
 | `Witty Pi RTC: ... (OS_flag=True, valid=False)` | Both LiPo and USB-C removed, or `syncTime.sh` never ran | Ensure `wittypi` service runs, sync NTP, run `sudo ~/wittypi/syncTime.sh`, then `sudo ./scripts/setup_wittypi.sh`. |
+| Wakes at odd times, or `WARNING: Pi clock is off by ...` in `--self-test` | LiPo was unplugged, so the RTC lost its time | Run one capture (`--no-shutdown`); it sets the clock from the backend and reschedules `ALARM1`. |
 | Backend unreachable on boot | Slow Wi-Fi association or wrong IP/port | Verify Docker host static IP and `AQUATRACK_PORT`; inspect `sudo journalctl -u aquatrack-oneshot.service -b -1`. |
 
 ## Power Budget

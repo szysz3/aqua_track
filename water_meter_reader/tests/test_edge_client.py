@@ -287,7 +287,7 @@ def test_load_edge_config_cli_override_beats_env(tmp_path: Path, monkeypatch):
     assert cfg["backend_url"] == "http://10.0.0.99:8081/api/meter/ingest"
 
 
-def test_self_test_fails_when_alarm1_unarmed(tmp_path: Path, monkeypatch):
+def test_self_test_fails_when_alarm1_unarmed(tmp_path: Path, monkeypatch, capsys):
     wp = tmp_path / "wittypi"
     wp.mkdir()
     monkeypatch.setenv("WITTYPI_DIR", str(wp))
@@ -312,6 +312,7 @@ def test_self_test_fails_when_alarm1_unarmed(tmp_path: Path, monkeypatch):
     class _FakeResp:
         def __enter__(self): return self
         def __exit__(self, *a): pass
+        headers = {"Date": "Sat, 26 Dec 2099 18:00:00 GMT"}
         def read(self): return b'{"status":"ok","has_api_key":true,"auth_enabled":false}'
 
     monkeypatch.setattr(capture_and_push.urllib.request, "urlopen", lambda *a, **kw: _FakeResp())
@@ -324,6 +325,7 @@ def test_self_test_fails_when_alarm1_unarmed(tmp_path: Path, monkeypatch):
         allow_no_wittypi=False,
     )
     assert rc == 1
+    assert "WARNING: Pi clock is off by" in capsys.readouterr().out
 
 
 def test_watchdog_timeout_is_base_exception_and_aborts_retries(monkeypatch):
@@ -915,3 +917,148 @@ def test_boot_script_pattern_ignores_the_systemd_wrapper():
         "bash ./runScript.sh",
     ):
         assert re.search(pattern, cmdline), cmdline
+
+
+def _clock_harness(tmp_path: Path, monkeypatch, bus, system_now, date_header, run_script_rc: int = 0):
+    """Fakes the system clock and the backend's `Date` header; returns (clock, runScript.sh runs)."""
+    from datetime import datetime
+
+    tmp_path.mkdir()
+    _shutdown_harness(tmp_path, monkeypatch, bus, MANAGED_SCHEDULE)
+    clock = {"t": system_now.timestamp(), "set": []}
+
+    def clock_settime(_clock_id, value):
+        clock["t"] = value
+        clock["set"].append(value)
+
+    fake_time = capture_and_push.time
+    fake_time.time = lambda: clock["t"]
+    fake_time.clock_settime = clock_settime
+    fake_time.CLOCK_REALTIME = 0
+
+    class _FakeDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromtimestamp(clock["t"], tz)
+
+    monkeypatch.setattr(capture_and_push, "datetime", _FakeDatetime)
+
+    class _FakeResp:
+        headers = {"Date": date_header} if date_header else {}
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+
+    def fake_urlopen(url, timeout=None):
+        assert url == "http://10.0.0.5:8005/health"
+        return _FakeResp()
+
+    monkeypatch.setattr(capture_and_push.urllib.request, "urlopen", fake_urlopen)
+    runs = []
+
+    def fake_run(cmd, **kw):
+        if cmd[0] == "pgrep":
+            return types.SimpleNamespace(returncode=1)
+        runs.append((Path(cmd[1]).name, battery_telemetry.read_wittypi_rtc_status().rtc_time))
+        return types.SimpleNamespace(returncode=run_script_rc)
+
+    monkeypatch.setattr(capture_and_push.subprocess, "run", fake_run)
+    return clock, runs
+
+
+def test_clock_is_corrected_from_backend_after_lipo_disconnect(tmp_path: Path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from email.utils import format_datetime
+
+    sync = capture_and_push.sync_clock_from_backend
+    url = "http://10.0.0.5:8005/api/meter/ingest"
+    real_utc = datetime(2026, 12, 26, 18, 8, 17, tzinfo=timezone.utc)
+    real = real_utc.astimezone().replace(tzinfo=None)
+    header = format_datetime(real_utc, usegmt=True)
+    stale = real - timedelta(days=6, hours=20, minutes=38)
+    alarm = (0x20, 0x03, 0x00, 0x00)
+
+    # daemon.sh copied the stale system time into the RTC: both are set, and only then rescheduled
+    bus = _StatefulBus(stale, alarm=alarm)
+    clock, runs = _clock_harness(tmp_path / "both", monkeypatch, bus, stale, header)
+    assert sync(url) is True
+    assert clock["set"] == [real_utc.timestamp()]
+    assert runs == [("runScript.sh", real)]
+
+    # System clock right, RTC stale: the system clock is left alone
+    bus = _StatefulBus(stale, alarm=alarm)
+    clock, runs = _clock_harness(tmp_path / "rtc", monkeypatch, bus, real, header)
+    assert sync(url) is True
+    assert clock["set"] == []
+    assert runs == [("runScript.sh", real)]
+
+    # runScript.sh fails: the wakeup is programmed directly, 240 min after the corrected time
+    bus = _StatefulBus(stale, alarm=alarm)
+    _clock_harness(tmp_path / "failed", monkeypatch, bus, stale, header, run_script_rc=1)
+    assert sync(url) is True
+    wake = real + timedelta(minutes=240)
+    to_bcd = battery_telemetry._int_to_bcd
+    assert bus.alarm == tuple(map(to_bcd, (wake.day, wake.hour, wake.minute, wake.second)))
+
+
+def test_clock_is_left_alone_when_right_or_unverifiable(tmp_path: Path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from email.utils import format_datetime
+
+    real_utc = datetime(2026, 12, 26, 18, 8, 17, tzinfo=timezone.utc)
+    real = real_utc.astimezone().replace(tzinfo=None)
+    header = format_datetime(real_utc, usegmt=True)
+    stale = real - timedelta(days=6)
+    cases = {
+        "small_drift": (real - timedelta(seconds=20), header),
+        "no_header": (stale, None),
+        "garbage": (stale, "not a date"),
+        "backend_clock_unset": (stale, "Thu, 01 Jan 1970 00:00:10 GMT"),
+    }
+    for name, (now, date_header) in cases.items():
+        bus = _StatefulBus(now, alarm=(0x20, 0x03, 0x00, 0x00))
+        before = dict(bus.regs)
+        clock, runs = _clock_harness(tmp_path / name, monkeypatch, bus, now, date_header)
+        assert capture_and_push.sync_clock_from_backend("http://10.0.0.5:8005/api/meter/ingest") is False
+        assert (clock["set"], runs, bus.regs) == ([], [], before), name
+
+    # A failure (backend gone, not root) must never abort the capture run
+    def refuse(*a, **kw):
+        raise PermissionError("Operation not permitted")
+
+    monkeypatch.setattr(capture_and_push.urllib.request, "urlopen", refuse)
+    assert capture_and_push.sync_clock_from_backend("http://10.0.0.5:8005/api/meter/ingest") is False
+
+
+def test_setup_keeps_synced_settings_in_root_owned_edge_config(tmp_path: Path):
+    import json
+    import os
+    import re
+    import subprocess
+
+    script = (EDGE_DIR / "scripts" / "setup_rpi.sh").read_text()
+    func = re.search(r"^persist_edge_backend_url\(\) \{.*?^PYEOF\n\}", script, re.S | re.M).group(0)
+    # The Pi user cannot read the root:root 0600 file, so going through run_user is the bug
+    stubs = f'EDGE_DIR="{tmp_path}"\nrun_root() {{ "$@"; }}\nrun_user() {{ exit 97; }}\n'
+
+    def persist():
+        return subprocess.run(
+            ["bash", "-c", f"set -e\n{stubs}{func}\npersist_edge_backend_url http://new"],
+            capture_output=True,
+        ).returncode
+
+    cfg = tmp_path / "edge_config.json"
+    synced = {"backend_url": "http://old", "active_led_indices": [3, 4, 5, 6, 11], "led_brightness": 0.3}
+    cfg.write_text(json.dumps(synced))
+    assert persist() == 0
+    assert json.loads(cfg.read_text()) == {**synced, "backend_url": "http://new"}
+
+    cfg.write_text("{broken")
+    assert persist() == 0
+    assert json.loads(cfg.read_text()) == {"backend_url": "http://new"}
+
+    if os.geteuid() != 0:  # root ignores file modes
+        cfg.write_text(json.dumps(synced))
+        cfg.chmod(0o000)
+        assert persist() != 0  # abort rather than overwrite settings that could not be read
+        cfg.chmod(0o600)
+        assert json.loads(cfg.read_text()) == synced

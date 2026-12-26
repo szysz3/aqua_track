@@ -35,16 +35,19 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 from battery_telemetry import (
+    MIN_VALID_RTC_YEAR,
     arm_wittypi_startup_alarm,
     configure_wittypi_low_power,
     is_wittypi_startup_alarm_set,
     read_battery_status,
     read_wittypi_rtc_status,
+    set_wittypi_rtc,
 )
 from led import DEFAULT_ACTIVE_INDICES, DEFAULT_WARM_WHITE, NeoPixelController
 
@@ -62,6 +65,9 @@ MAINTENANCE_FLAGS = [
 ]
 MAX_RUNTIME_SECONDS = 85
 NON_RETRYABLE_HTTP_CODES = {400, 401, 403, 404, 413, 422}
+# Small enough that correcting ordinary RTC drift still falls inside the schedule's 2 min ON
+# window: rescheduling after that window skips the next wakeup.
+MAX_CLOCK_DRIFT_S = 30.0
 
 
 class WatchdogTimeoutError(BaseException):
@@ -765,6 +771,88 @@ def sync_wittypi_schedule_if_changed(old_wake_min: Any, new_wake_min: Any) -> bo
         return False
 
 
+def _parse_http_date(value: Optional[str]) -> Optional[datetime]:
+    """Parses an HTTP `Date` header into an aware UTC datetime; None if missing or implausible."""
+    try:
+        parsed = parsedate_to_datetime(value or "")
+    except (TypeError, ValueError):
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed if parsed.year >= 2000 + MIN_VALID_RTC_YEAR else None
+
+
+def _backend_health_url(backend_url: str) -> str:
+    parsed = urllib.parse.urlsplit(backend_url)
+    return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, "/health", "", ""))
+
+
+def sync_clock_from_backend(backend_url: str) -> bool:
+    """
+    Corrects the system clock and Witty Pi RTC from the backend's HTTP `Date` header, then
+    reschedules the next wakeup. Returns True when a correction was made.
+
+    UUGear's daemon.sh turns NTP off on every boot with a plausible RTC. After the LiPo is
+    unplugged (the L3V7 has no backup cell) it copies the stale system time into the RTC, so
+    without this nothing would ever correct the clock again.
+    """
+    try:
+        with urllib.request.urlopen(_backend_health_url(backend_url), timeout=3.0) as resp:
+            backend_time = _parse_http_date(resp.headers.get("Date"))
+        if backend_time is None:
+            return False
+
+        rtc = read_wittypi_rtc_status()
+        system_drift = time.time() - backend_time.timestamp()
+        backend_local = backend_time.astimezone().replace(tzinfo=None)
+        rtc_ok = rtc is None or (
+            rtc.valid
+            and rtc.rtc_time is not None
+            and abs((rtc.rtc_time - backend_local).total_seconds()) <= MAX_CLOCK_DRIFT_S
+        )
+        system_ok = abs(system_drift) <= MAX_CLOCK_DRIFT_S
+        if system_ok and rtc_ok:
+            return False
+
+        logger.warning(
+            "Clock is wrong (system off by %.0fs, RTC=%s); setting it to backend time %s",
+            system_drift,
+            rtc.rtc_time if rtc is not None else "n/a",
+            backend_local,
+        )
+        if not system_ok:
+            time.clock_settime(time.CLOCK_REALTIME, backend_time.timestamp())
+        if rtc is None:
+            return True
+
+        # ALARM1 was computed from the old time: let the boot scripts finish, then redo it
+        wait_for_wittypi_alarm_ready(max_wait_s=5.0, self_heal=False)
+        if not set_wittypi_rtc(datetime.now()):
+            logger.error("Could not set the Witty Pi RTC")
+        wittypi_dir = resolve_wittypi_dir()
+        if wittypi_dir is None:
+            return True
+        run_script = wittypi_dir / "runScript.sh"
+        sched_path = wittypi_dir / "schedule.wpi"
+        rescheduled = False
+        if run_script.exists() and sched_path.exists():
+            try:
+                res = subprocess.run(
+                    ["/bin/bash", str(run_script)], cwd=str(wittypi_dir), timeout=12, check=False
+                )
+                rescheduled = res.returncode == 0
+            except Exception as exc:
+                logger.error("runScript.sh failed after the clock change: %s", exc)
+        if not rescheduled:
+            arm_wittypi_startup_alarm(
+                _read_managed_schedule_interval(sched_path) or FALLBACK_WAKE_INTERVAL_MINUTES
+            )
+        return True
+    except Exception as exc:
+        logger.warning("Could not sync the clock from the backend: %s", exc)
+        return False
+
+
 def safe_shutdown() -> bool:
     """
     Powers off only once a future wakeup is verified. Otherwise returns False and leaves the
@@ -917,12 +1005,19 @@ def run_self_test(
             ok = False
             print("Camera driver    : FAIL (neither picamera2 nor rpicam-jpeg found)")
 
-    parsed = urllib.parse.urlsplit(cfg["backend_url"])
-    health_url = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, "/health", "", ""))
+    health_url = _backend_health_url(cfg["backend_url"])
     try:
         with urllib.request.urlopen(health_url, timeout=6.0) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
             print(f"Backend /health  : OK ({health_url} -> {payload})")
+            backend_time = _parse_http_date(resp.headers.get("Date"))
+            if backend_time is not None:
+                drift_s = (datetime.now(timezone.utc) - backend_time).total_seconds()
+                if abs(drift_s) > 300:
+                    print(
+                        f"  WARNING: Pi clock is off by {drift_s:.0f}s from the backend "
+                        "(the next capture corrects it)"
+                    )
             if not payload.get("has_api_key"):
                 ok = False
                 print("  WARNING: backend reports has_api_key=false!")
@@ -1052,6 +1147,7 @@ def main() -> None:
             api_key=cfg.get("api_key") or None,
         )
         logger.info("Ingest result: %s", response.get("status"))
+        sync_clock_from_backend(cfg["backend_url"])
 
         remote_cfg = response.get("edge_config")
         if isinstance(remote_cfg, dict):

@@ -66,9 +66,11 @@ Battery-powered optical water meter reader for Home Assistant, built for a **Sen
 4. **Switch to autonomous battery mode**
    Charge the LiPo to 100%, unplug USB-C, run `deploy_to_rpi.sh` with `--enable-service` (confirming `--self-test` reports `mode=battery` and `ALARM1_armed=True`), then exit maintenance mode on the Pi:
    ```bash
-   sudo rm -f /tmp/aquatrack_maintenance /boot/firmware/aquatrack_maintenance /boot/aquatrack_maintenance
-   sudo shutdown -h now
+   sudo ~/aqua_track/water_meter_reader/aqua_env/bin/python ~/aqua_track/water_meter_reader/capture_and_push.py --ensure-alarm \
+     && sudo rm -f /tmp/aquatrack_maintenance /boot/firmware/aquatrack_maintenance /boot/aquatrack_maintenance \
+     && sudo shutdown -h now
    ```
+   `--ensure-alarm` stops the command if no future wakeup is armed; shutting down without one would leave the Pi off.
    To re-enter maintenance mode later without racing startup shutdown, place an empty `aquatrack_maintenance` file on the microSD `bootfs` partition before booting. Full procedure: [water_meter_reader/README.md#maintenance-mode](water_meter_reader/README.md#maintenance-mode).
 
 5. **Connect Home Assistant**

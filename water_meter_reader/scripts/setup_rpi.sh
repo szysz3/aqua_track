@@ -280,9 +280,11 @@ except Exception:
 PYEOF
 }
 
+# Root, not the Pi user: the service saves edge_config.json as root:root 0600. Reading it as the
+# Pi user failed silently and replaced the synced LED/exposure settings with defaults.
 persist_edge_backend_url() {
   local url="$1"
-  run_user python3 - "${EDGE_DIR}/edge_config.json" "${url}" << 'PYEOF'
+  run_root python3 - "${EDGE_DIR}/edge_config.json" "${url}" << 'PYEOF'
 import json, os, sys, tempfile
 path, url = sys.argv[1], sys.argv[2]
 data = {}
@@ -292,8 +294,8 @@ if os.path.isfile(path):
             loaded = json.load(f)
             if isinstance(loaded, dict):
                 data = loaded
-    except Exception:
-        pass
+    except ValueError:
+        pass  # Corrupt JSON: rebuild it. Read errors must abort instead of dropping settings.
 data["backend_url"] = url
 data.pop("api_key", None)
 fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".edge_config.", suffix=".tmp")
@@ -313,7 +315,7 @@ PYEOF
 read_edge_backend_url() {
   local cfg="${EDGE_DIR}/edge_config.json"
   [ -f "${cfg}" ] || return 0
-  python3 - "${cfg}" << 'PYEOF' 2>/dev/null || true
+  run_root python3 - "${cfg}" << 'PYEOF' 2>/dev/null || true
 import json, sys
 with open(sys.argv[1], "r", encoding="utf-8") as f:
     data = json.load(f)
@@ -714,7 +716,7 @@ cat << EOF
 
     3) Go autonomous (only after focusing & setting baseline in /setup):
        sudo ${EDGE_DIR}/scripts/install_service.sh --backend-url ${BACKEND_URL}
-       sudo rm -f /tmp/aquatrack_maintenance /boot/firmware/aquatrack_maintenance /boot/aquatrack_maintenance && sudo shutdown -h now
+       sudo ${VENV_PY} ${EDGE_DIR}/capture_and_push.py --ensure-alarm && sudo rm -f /tmp/aquatrack_maintenance /boot/firmware/aquatrack_maintenance /boot/aquatrack_maintenance && sudo shutdown -h now
 ======================================================================
 EOF
 

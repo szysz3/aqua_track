@@ -489,6 +489,35 @@ def _write_rtc_time(bus, dt: datetime) -> None:
         bus.write_byte_data(WITTYPI_I2C_ADDR, reg, _int_to_bcd(val))
 
 
+def set_wittypi_rtc(dt: datetime, i2c_bus: int = 1, attempts: int = 3) -> bool:
+    """Sets the RTC to `dt` (naive local time). Returns True only when it reads back intact."""
+    try:
+        import smbus2  # type: ignore
+    except ImportError:
+        return False
+
+    for attempt in range(1, attempts + 1):
+        try:
+            bus = smbus2.SMBus(i2c_bus)
+            try:
+                _write_rtc_time(bus, dt)
+                rtc = _read_rtc_status_from_bus(bus)
+                if (
+                    not rtc.valid
+                    or rtc.rtc_time is None
+                    or abs((rtc.rtc_time - dt).total_seconds()) > 5
+                ):
+                    raise OSError(f"RTC read-back mismatch ({rtc.rtc_time})")
+                return True
+            finally:
+                bus.close()
+        except Exception as exc:
+            logger.warning("RTC write %d/%d failed: %s", attempt, attempts, exc)
+            if attempt < attempts:
+                time.sleep(0.4)
+    return False
+
+
 def arm_wittypi_startup_alarm(
     minutes_from_now: int, i2c_bus: int = 1, attempts: int = 3
 ) -> bool:
