@@ -1,7 +1,8 @@
 import calendar
 import logging
+import time
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,7 @@ REG_RTC_SECONDS = 58          # PCF85063A seconds (BCD, mask 0x7F; bit 7 0x80 = 
 REG_RTC_MINUTES = 59          # PCF85063A minutes (BCD, mask 0x7F)
 REG_RTC_HOURS = 60            # PCF85063A hours (BCD, mask 0x3F)
 REG_RTC_DAYS = 61             # PCF85063A RTC day-of-month (BCD, mask 0x3F)
+REG_RTC_WEEKDAYS = 62         # PCF85063A RTC weekday
 REG_RTC_MONTHS = 63           # PCF85063A RTC month (BCD, mask 0x1F)
 REG_RTC_YEARS = 64            # PCF85063A RTC year 00-99 (BCD)
 MIN_VALID_RTC_YEAR = 24       # Treat years before 2024 as unsynced (e.g. 0000-01-01)
@@ -467,3 +469,79 @@ def is_wittypi_startup_alarm_set(
             bus.close()
     except Exception:
         return None
+
+
+def _int_to_bcd(val: int) -> int:
+    return ((val // 10) << 4) | (val % 10)
+
+
+def _write_rtc_time(bus, dt: datetime) -> None:
+    """Writes `dt` to the RTC like UUGear's `system_to_rtc` (also clears the oscillator-stop flag)."""
+    for reg, val in (
+        (REG_RTC_SECONDS, dt.second),
+        (REG_RTC_MINUTES, dt.minute),
+        (REG_RTC_HOURS, dt.hour),
+        (REG_RTC_DAYS, dt.day),
+        (REG_RTC_WEEKDAYS, dt.isoweekday()),
+        (REG_RTC_MONTHS, dt.month),
+        (REG_RTC_YEARS, dt.year % 100),
+    ):
+        bus.write_byte_data(WITTYPI_I2C_ADDR, reg, _int_to_bcd(val))
+
+
+def arm_wittypi_startup_alarm(
+    minutes_from_now: int, i2c_bus: int = 1, attempts: int = 3
+) -> bool:
+    """
+    Last-resort wakeup: programs ALARM1 directly over I2C, `minutes_from_now` after the RTC's
+    own clock, without relying on UUGear's scripts. Sets an invalid RTC from system time first,
+    because current UUGear releases (v4.24) no longer ship `syncTime.sh`.
+
+    Uses the same registers and BCD format as UUGear's `set_startup_time`; the firmware clears
+    its "already triggered" flag on write. Returns True only when the registers read back intact.
+    """
+    try:
+        import smbus2  # type: ignore
+    except ImportError:
+        logger.error("smbus2 not installed; cannot program ALARM1 directly")
+        return False
+
+    for attempt in range(1, attempts + 1):
+        try:
+            bus = smbus2.SMBus(i2c_bus)
+            try:
+                fw_id = bus.read_byte_data(WITTYPI_I2C_ADDR, REG_FIRMWARE_ID)
+                if fw_id == 0 or fw_id == 0xFF:
+                    raise OSError(f"Witty Pi not detected (fw_id=0x{fw_id:02X})")
+
+                rtc = _read_rtc_status_from_bus(bus)
+                if not rtc.valid:
+                    system_now = datetime.now()
+                    if system_now.year < 2000 + MIN_VALID_RTC_YEAR:
+                        logger.error("RTC and system clock are both unset; cannot program ALARM1")
+                        return False
+                    _write_rtc_time(bus, system_now)
+                    rtc = _read_rtc_status_from_bus(bus)
+                if not rtc.valid or rtc.rtc_time is None:
+                    raise OSError(f"RTC still invalid after sync ({rtc.reason})")
+
+                alarm = rtc.rtc_time + timedelta(minutes=minutes_from_now)
+                regs = {
+                    REG_CONF_SECOND_ALARM1: _int_to_bcd(alarm.second),
+                    REG_CONF_MINUTE_ALARM1: _int_to_bcd(alarm.minute),
+                    REG_CONF_HOUR_ALARM1: _int_to_bcd(alarm.hour),
+                    REG_CONF_DAY_ALARM1: _int_to_bcd(alarm.day),
+                }
+                for reg, val in regs.items():
+                    bus.write_byte_data(WITTYPI_I2C_ADDR, reg, val)
+                if any(bus.read_byte_data(WITTYPI_I2C_ADDR, r) != v for r, v in regs.items()):
+                    raise OSError("ALARM1 read-back mismatch")
+                logger.warning("Programmed ALARM1 directly over I2C for %s", alarm)
+                return True
+            finally:
+                bus.close()
+        except Exception as exc:
+            logger.warning("Direct ALARM1 write %d/%d failed: %s", attempt, attempts, exc)
+            if attempt < attempts:
+                time.sleep(0.4)
+    return False

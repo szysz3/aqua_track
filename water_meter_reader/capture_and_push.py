@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 from battery_telemetry import (
+    arm_wittypi_startup_alarm,
     configure_wittypi_low_power,
     is_wittypi_startup_alarm_set,
     read_battery_status,
@@ -508,7 +509,10 @@ def is_maintenance_mode(no_shutdown_flag: bool) -> bool:
     return any(p.exists() for p in MAINTENANCE_FLAGS)
 
 
-WITTYPI_BOOT_SCRIPTS_PATTERN = r"syncTime\.sh|beforeScript\.sh|runScript\.sh"
+# Anchored to "<shell> <path>/<script>.sh": an unanchored name also matches the systemd
+# `sh -c '... runScript.sh ...'` wrapper that starts us, which cost a full timeout on every wake.
+WITTYPI_BOOT_SCRIPTS_PATTERN = r"^[^ ]*sh [^ ]*(syncTime|beforeScript|runScript)[.]sh"
+FALLBACK_WAKE_INTERVAL_MINUTES = 180
 MANAGED_WAKE_INTERVAL_RE = re.compile(r"wake_interval_minutes\s*=\s*(\d+)")
 
 
@@ -538,60 +542,69 @@ def _alarm_max_future_days(wittypi_dir: Optional[Path]) -> Optional[float]:
     return max(2.0, (sched_min / 1440.0) * 2.5)
 
 
+def _wittypi_boot_script_running() -> bool:
+    try:
+        res = subprocess.run(
+            ["pgrep", "-f", WITTYPI_BOOT_SCRIPTS_PATTERN],
+            capture_output=True,
+            timeout=2,
+        )
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
 def wait_for_wittypi_alarm_ready(
     max_wait_s: float = 12.0, self_heal: bool = True
-) -> None:
+) -> bool:
     """
-    Verifies Witty Pi 4 L3V7's boot scripts (`syncTime.sh`, `beforeScript.sh`, `runScript.sh`)
-    have finished AND that the ATtiny841 hardware startup alarm (ALARM1) is armed in the
-    FUTURE over I2C BEFORE OS shutdown.
-    If ALARM1 is unset or still holds a stale past timestamp while `schedule.wpi` exists,
-    self-heals by running `runScript.sh` so the Pi can never power off without a wakeup.
+    Waits for Witty Pi 4 L3V7's boot scripts (`syncTime.sh`, `beforeScript.sh`, `runScript.sh`)
+    to finish, then verifies over I2C that the hardware startup alarm (ALARM1) is armed in the
+    FUTURE. An unreadable alarm (I2C error) counts as unverified and is retried, not as armed.
+
+    If ALARM1 stays unset, stale or unreadable, self-heals in order: `syncTime.sh` (RTC invalid),
+    `runScript.sh`, then programming ALARM1 directly over I2C.
+
+    Returns True when it is safe to power off (alarm verified, or no Witty Pi software installed)
+    and False when no future wakeup could be verified. With `self_heal=False` it only waits for
+    the boot scripts and returns whether they finished.
     """
     wittypi_dir = resolve_wittypi_dir()
     if wittypi_dir is None:
-        return
+        return True
 
     max_days = _alarm_max_future_days(wittypi_dir)
+
+    def alarm_armed() -> bool:
+        return (
+            is_wittypi_startup_alarm_set(require_future=True, max_future_days=max_days) is True
+        )
+
     deadline = time.monotonic() + max_wait_s
     while time.monotonic() < deadline:
-        script_running = False
-        try:
-            res = subprocess.run(
-                ["pgrep", "-f", WITTYPI_BOOT_SCRIPTS_PATTERN],
-                capture_output=True,
-                timeout=2,
-            )
-            script_running = res.returncode == 0
-        except Exception:
-            script_running = False
-
-        alarm_armed = (
-            is_wittypi_startup_alarm_set(require_future=True, max_future_days=max_days)
-            if self_heal
-            else None
-        )
-        if not script_running and alarm_armed is not False:
-            return
+        script_running = _wittypi_boot_script_running()
+        armed = alarm_armed() if self_heal else True
+        if not script_running and armed:
+            return True
 
         logger.info(
             "Waiting for Witty Pi ALARM1 (boot_script=%s, alarm_future=%s)...",
             script_running,
-            alarm_armed,
+            armed if self_heal else "not checked",
         )
         time.sleep(0.8)
 
-    # Self-healing fallback: if ALARM1 is STILL unset/stale OR RTC is unsynced (e.g. after
-    # pulling the LiPo), sync RTC first (when system time is valid) and then re-run runScript.sh.
+    if not self_heal:
+        return False
+    if alarm_armed():
+        return True
+
+    # Sync the RTC first when it lost time (e.g. after pulling the LiPo) and system time is valid,
+    # then let UUGear's own scheduler recompute the next wakeup from schedule.wpi.
     run_script = wittypi_dir / "runScript.sh"
     sync_script = wittypi_dir / "syncTime.sh"
     sched_path = wittypi_dir / "schedule.wpi"
-    if (
-        self_heal
-        and is_wittypi_startup_alarm_set(require_future=True, max_future_days=max_days) is False
-        and run_script.exists()
-        and sched_path.exists()
-    ):
+    if run_script.exists() and sched_path.exists():
         rtc_status = read_wittypi_rtc_status()
         if (
             rtc_status is not None
@@ -623,6 +636,14 @@ def wait_for_wittypi_alarm_ready(
             )
         except Exception as exc:
             logger.error("Self-healing runScript.sh failed: %s", exc)
+        if alarm_armed():
+            return True
+
+    wake_min = _read_managed_schedule_interval(sched_path) or FALLBACK_WAKE_INTERVAL_MINUTES
+    logger.error(
+        "ALARM1 is still not armed; programming a wakeup in %d min directly over I2C", wake_min
+    )
+    return arm_wittypi_startup_alarm(wake_min) and alarm_armed()
 
 
 def check_wittypi_init_script(
@@ -744,10 +765,17 @@ def sync_wittypi_schedule_if_changed(old_wake_min: Any, new_wake_min: Any) -> bo
         return False
 
 
-def safe_shutdown() -> None:
-    wait_for_wittypi_alarm_ready()
+def safe_shutdown() -> bool:
+    """
+    Powers off only once a future wakeup is verified. Otherwise returns False and leaves the
+    power on, so systemd's `ExecStopPost` gets a second attempt before its battery safeguard.
+    """
+    if not wait_for_wittypi_alarm_ready():
+        logger.critical("No verified Witty Pi wakeup; NOT shutting down from this process")
+        return False
     logger.info("Initiating clean shutdown (Witty Pi 4 L3V7 will cut 5V when TXD goes LOW)...")
     subprocess.run(["sudo", "shutdown", "-h", "now"], check=False)
+    return True
 
 
 def run_preview_loop(
@@ -950,8 +978,10 @@ def main() -> None:
         raise SystemExit(0 if ok else 1)
 
     if args.ensure_alarm:
-        wait_for_wittypi_alarm_ready(max_wait_s=15.0, self_heal=True)
-        return
+        armed = wait_for_wittypi_alarm_ready(max_wait_s=15.0, self_heal=True)
+        if not armed:
+            logger.critical("Could not verify a future Witty Pi wakeup (ALARM1)")
+        raise SystemExit(0 if armed else 1)
 
     cfg = load_edge_config(
         backend_url_override=args.backend_url,
@@ -1049,8 +1079,7 @@ def main() -> None:
             raise SystemExit(1)
         return
 
-    safe_shutdown()
-    if had_error:
+    if not safe_shutdown() or had_error:
         raise SystemExit(1)
 
 

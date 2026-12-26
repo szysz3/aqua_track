@@ -12,13 +12,17 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from .config import Settings, normalize_llm_base_url
-from .database import decompose_reading_m3, redact_sensitive_text
+from .database import ROLLER_TURNING_FRAC, decompose_reading_m3, redact_sensitive_text
 from .pointer_cv import CVPointerResult
 
 logger = logging.getLogger(__name__)
 TRANSIENT_HTTP_STATUS_CODES = {408, 429, 500, 502, 503, 504}
 VERNIER_SNAP_MAX_ERR = 0.32
 VERNIER_CONFLICT_MIN_ERR = 0.38
+# A single wrong m³ roller digit moves the total by >= 1 m³, and the pointer CV cannot see the
+# roller, so any larger jump needs a second look before it may advance total_increasing.
+LARGE_JUMP_VERIFY_M3 = 0.5
+JUMP_PASS_AGREEMENT_M3 = 0.05
 
 
 @dataclass
@@ -281,6 +285,43 @@ def validate_reading_plausibility(
             False, f"low_confidence_jump (+{delta:.3f} m³)"
         )
 
+    return PlausibilityResult(True, None)
+
+
+def is_large_jump(reading_m3: float, previous_reading_m3: Optional[float]) -> bool:
+    return (
+        previous_reading_m3 is not None
+        and round(reading_m3 - previous_reading_m3, 3) > LARGE_JUMP_VERIFY_M3
+    )
+
+
+def confirm_large_jump(
+    reading_m3: float,
+    previous_reading_m3: float,
+    pass1_reading_m3: Optional[float],
+) -> PlausibilityResult:
+    """
+    Decides whether a physically possible but large jump is trustworthy. `pass1_reading_m3` is
+    the first pass's value when a second pass produced `reading_m3`, or None without a second pass.
+    """
+    delta = round(reading_m3 - previous_reading_m3, 3)
+
+    # The m³ roller already turns while x0,1 is at 8-9, so N.9 is easily read as (N+1).9 by every
+    # pass. If one m³ less also fits, wait for the next photo, when the roller has settled.
+    frac = round(reading_m3 - int(reading_m3), 3)
+    if frac >= ROLLER_TURNING_FRAC and delta >= 0.98:
+        return PlausibilityResult(
+            False, f"ambiguous_rollover (+{delta:.3f} m³ while the m³ roller is turning)"
+        )
+    if pass1_reading_m3 is None:
+        return PlausibilityResult(
+            False, f"unverified_jump (+{delta:.3f} m³ without a second pass)"
+        )
+    if abs(reading_m3 - pass1_reading_m3) > JUMP_PASS_AGREEMENT_M3:
+        return PlausibilityResult(
+            False,
+            f"unconfirmed_jump (pass 1 read {pass1_reading_m3:.3f}, pass 2 read {reading_m3:.3f} m³)",
+        )
     return PlausibilityResult(True, None)
 
 

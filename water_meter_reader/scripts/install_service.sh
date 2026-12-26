@@ -114,14 +114,17 @@ WorkingDirectory=${SCRIPT_DIR}
 Environment="PYTHONUNBUFFERED=1"
 EnvironmentFile=${ENV_FILE}
 TimeoutStartSec=120
+# Also bounds ExecStopPost: a timeout there would skip the final shutdown and drain the LiPo.
+TimeoutStopSec=180
 StandardOutput=journal
 StandardError=journal
 ExecStart=${SCRIPT_DIR}/aqua_env/bin/python ${SCRIPT_DIR}/capture_and_push.py
 # Hardware battery safeguard: even if Python crashes or TimeoutStartSec=120 kills ExecStart,
 # wait for Witty Pi boot scripts (syncTime.sh/beforeScript.sh/runScript.sh) and ensure a future
-# ALARM1 is armed over I2C (self-healing via runScript.sh) before powering off cleanly,
+# ALARM1 is armed over I2C before powering off cleanly. --ensure-alarm exits non-zero when it could
+# not verify a wakeup, which triggers one last runScript.sh; then power off to protect the battery,
 # unless maintenance mode is active so the 10,000 mAh LiPo never drains or strands offline.
-ExecStopPost=/bin/sh -c 'if [ "\${AQUATRACK_MAINTENANCE:-0}" != "1" ] && [ ! -e /boot/firmware/aquatrack_maintenance ] && [ ! -e /boot/aquatrack_maintenance ] && [ ! -e /tmp/aquatrack_maintenance ]; then ${SCRIPT_DIR}/aqua_env/bin/python ${SCRIPT_DIR}/capture_and_push.py --ensure-alarm || { i=0; while pgrep -f "syncTime[.]sh|beforeScript[.]sh|runScript[.]sh" >/dev/null 2>&1 && [ "\$i" -lt 15 ]; do sleep 1; i=\$((i+1)); done; if [ -n "\${WITTYPI_DIR:-}" ] && [ -f "\${WITTYPI_DIR}/schedule.wpi" ] && [ -f "\${WITTYPI_DIR}/runScript.sh" ]; then (cd "\${WITTYPI_DIR}" && /bin/bash ./runScript.sh) || true; fi; }; /sbin/shutdown -h now; fi'
+ExecStopPost=/bin/sh -c 'if [ "\${AQUATRACK_MAINTENANCE:-0}" != "1" ] && [ ! -e /boot/firmware/aquatrack_maintenance ] && [ ! -e /boot/aquatrack_maintenance ] && [ ! -e /tmp/aquatrack_maintenance ]; then ${SCRIPT_DIR}/aqua_env/bin/python ${SCRIPT_DIR}/capture_and_push.py --ensure-alarm || { i=0; while pgrep -f "^[^ ]*sh [^ ]*(syncTime|beforeScript|runScript)[.]sh" >/dev/null 2>&1 && [ "\$i" -lt 15 ]; do sleep 1; i=\$((i+1)); done; if [ -n "\${WITTYPI_DIR:-}" ] && [ -f "\${WITTYPI_DIR}/schedule.wpi" ] && [ -f "\${WITTYPI_DIR}/runScript.sh" ]; then (cd "\${WITTYPI_DIR}" && timeout 30 /bin/bash ./runScript.sh) || true; fi; }; /sbin/shutdown -h now; fi'
 
 [Install]
 WantedBy=multi-user.target

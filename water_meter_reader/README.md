@@ -10,7 +10,7 @@ See [hardware/WIRING.md](../hardware/WIRING.md) for electrical connections and [
 2. **Direct GPIO 18 NeoPixel control ([led.py](led.py))**: Drives `rpi_ws281x` on `GPIO 18` (`PWM0`, DMA channel 10). Requires running as `root` (`/dev/mem`) and setting `dtparam=audio=off` in `/boot/firmware/config.txt` (applied by [scripts/optimize_battery_pi.sh](scripts/optimize_battery_pi.sh)).
 3. **Dark-garage capture ([capture_and_push.py](capture_and_push.py))**: Illuminates 6 asymmetric warm-white LEDs (`[1, 2, 3, 12, 13, 14]` at `22%`) before starting Picamera2, locks indoor AWB and centre-weighted AE (`EV -0.4`), checks central dial luminance in memory, and takes 1 corrective bracketed frame if clipped or dark.
 4. **I2C telemetry and remote config sync ([battery_telemetry.py](battery_telemetry.py))**: Reads Witty Pi voltage, load-compensated 1S LiPo `%` (`None` on USB-5V), `power_mode`, and `LM75B` temperature (`°C`). Reuses one `X-Capture-Id` across upload retries (no retry on `4xx`) and syncs `edge_config` from the backend (including `wake_interval_minutes` → `schedule.wpi`, while respecting custom non-AquaTrack schedules).
-5. **Triple-guarded shutdown**: Waits for Witty Pi boot scripts (`syncTime.sh`, `beforeScript.sh`, `runScript.sh`) and verifies a valid RTC plus a **future** `ALARM1` over I2C (self-healing if needed) before calling `sudo shutdown -h now`. Backed by an `85 s` `SIGALRM` watchdog (`BaseException`) and systemd `TimeoutStartSec=120` + `ExecStopPost` (`--ensure-alarm` + shell fallback).
+5. **Triple-guarded shutdown**: Waits for Witty Pi boot scripts (`syncTime.sh`, `beforeScript.sh`, `runScript.sh`) and verifies a valid RTC plus a **future** `ALARM1` over I2C before calling `sudo shutdown -h now`. If it is missing or unreadable, it re-runs the Witty Pi scheduler, then programs the RTC and `ALARM1` directly. If that fails too, it leaves shutdown to `ExecStopPost`, which tries again and then powers off to protect the battery. Backed by an `85 s` `SIGALRM` watchdog (`BaseException`) and systemd `TimeoutStartSec=120` + `ExecStopPost` (`--ensure-alarm` + shell fallback).
 
 > **LiPo polarity warning:** Before plugging the 10,000 mAh LiPo into Witty Pi 4 L3V7, verify red (`+`) and black (`-`) on the JST-PH 2.0 plug match the board's `+`/`-` silkscreen. Many third-party packs have reversed pins.
 
@@ -92,7 +92,7 @@ sudo ./scripts/setup_wittypi.sh
 | `--preview-loop` | Upload `skip_ocr=true` frames every 3 s to `/setup` for M12 lens focusing |
 | `--no-shutdown` | Run 1 full capture + OCR push without halting afterward |
 | `--configure-wittypi` | Write low-power I2C registers to Witty Pi 4 L3V7 and exit |
-| `--ensure-alarm` | Wait for Witty Pi boot scripts and verify/self-heal a future `ALARM1`, then exit |
+| `--ensure-alarm` | Wait for Witty Pi boot scripts and verify/self-heal a future `ALARM1`, then exit (`1` if no wakeup could be verified) |
 
 ### Bench Commands
 

@@ -1,10 +1,20 @@
 import json
+import logging
 import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Generator, Iterable, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
+
+POINTER_JITTER_M3 = 0.025
+# From here to the next full m³ the mechanical roller is turning and can be read one m³ too high.
+ROLLER_TURNING_FRAC = 0.80
+# Automatic recovery from an accepted misread needs this many agreeing photos over this long.
+RECOVERY_MIN_PHOTOS = 3
+RECOVERY_MIN_SPAN_SECONDS = 3600
 
 _INCORRECT_API_KEY_RE = re.compile(
     r"(Incorrect API key provided:\s*)([^\s\"',}]+)",
@@ -429,6 +439,138 @@ class Database:
                 "SELECT * FROM readings WHERE accepted = 1 ORDER BY created_at DESC, id DESC LIMIT 1"
             ).fetchone()
             return dict(row) if row else None
+
+    @staticmethod
+    def _agreeing_quarantined_photos(
+        conn: sqlite3.Connection,
+        latest_accepted: sqlite3.Row,
+        reading_m3: float,
+        now: datetime,
+        reasons: Tuple[str, ...],
+    ) -> List[sqlite3.Row]:
+        """
+        Newest-first run of photos quarantined for `reasons` since the latest accepted reading
+        that form one plausible, slowly rising series ending in `reading_m3`. Unreadable and
+        low-confidence photos carry no evidence and are skipped; a contradicting one ends the run.
+        """
+        rows = conn.execute(
+            """
+            SELECT * FROM readings
+            WHERE source = 'automatic' AND accepted = 0 AND confidence IN ('high', 'medium')
+              AND (created_at > ? OR (created_at = ? AND id > ?))
+            ORDER BY created_at DESC, id DESC
+            LIMIT 50
+            """,
+            (latest_accepted["created_at"], latest_accepted["created_at"], latest_accepted["id"]),
+        ).fetchall()
+        run: List[sqlite3.Row] = []
+        newer_m3, newer_at = reading_m3, now
+        for row in rows:
+            row_at = _parse_utc(row["created_at"])
+            hours = max(0.0, (newer_at - row_at).total_seconds() / 3600.0)
+            step = round(newer_m3 - float(row["reading_m3"]), 3)
+            if (
+                not str(row["rejection_reason"] or "").startswith(reasons)
+                or step < -POINTER_JITTER_M3
+                or step > max(0.5, hours * 0.1)
+            ):
+                break
+            run.append(row)
+            newer_m3, newer_at = float(row["reading_m3"]), row_at
+        return run
+
+    def is_jump_confirmed_by_earlier_photo(
+        self, reading_m3: float, now: Optional[datetime] = None
+    ) -> bool:
+        """
+        True when an earlier photo was quarantined for the same large jump and agrees with
+        `reading_m3`, so a second pass that keeps failing cannot block real usage forever.
+        """
+        with self._connect() as conn:
+            latest = conn.execute(
+                "SELECT * FROM readings WHERE accepted = 1 ORDER BY created_at DESC, id DESC LIMIT 1"
+            ).fetchone()
+            return latest is not None and bool(
+                self._agreeing_quarantined_photos(
+                    conn,
+                    latest,
+                    reading_m3,
+                    now or datetime.now(timezone.utc),
+                    ("unverified_jump", "unconfirmed_jump"),
+                )
+            )
+
+    def recover_from_misread(
+        self, reading_m3: float, max_flow_m3h: float, now: Optional[datetime] = None
+    ) -> Optional[float]:
+        """
+        Undoes an accepted misread that makes every later correct reading look like a
+        `backward_jump`. When enough consecutive photos (including the current `reading_m3`)
+        agree with each other and outnumber the accepted readings they contradict, those accepted
+        readings are quarantined and the value to accept instead is returned. Otherwise None.
+
+        Never overrides a manual baseline, and never drops the total by 10% or more, which Home
+        Assistant would count as a meter reset instead of a correction.
+        """
+        now = now or datetime.now(timezone.utc)
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            accepted = conn.execute(
+                "SELECT * FROM readings WHERE accepted = 1 ORDER BY created_at DESC, id DESC LIMIT 50"
+            ).fetchall()
+            if not accepted:
+                return None
+            latest_m3 = float(accepted[0]["reading_m3"])
+            if not (0.9 * latest_m3 < reading_m3 < latest_m3):
+                return None
+            if round(reading_m3 - int(reading_m3), 3) >= ROLLER_TURNING_FRAC:
+                return None
+
+            run = self._agreeing_quarantined_photos(
+                conn, accepted[0], reading_m3, now, ("backward_jump",)
+            )
+            photos = len(run) + 1
+            if photos < RECOVERY_MIN_PHOTOS:
+                return None
+            first_m3 = float(run[-1]["reading_m3"])
+            first_at = _parse_utc(run[-1]["created_at"])
+            if (now - first_at).total_seconds() < RECOVERY_MIN_SPAN_SECONDS:
+                return None
+
+            contradicted: List[sqlite3.Row] = []
+            anchor: Optional[sqlite3.Row] = None
+            for row in accepted:
+                if float(row["reading_m3"]) <= first_m3 + POINTER_JITTER_M3:
+                    anchor = row
+                    break
+                contradicted.append(row)
+            if len(contradicted) >= photos or any(r["source"] != "automatic" for r in contradicted):
+                return None
+
+            value = round(reading_m3, 3)
+            if anchor is not None:
+                anchor_m3 = float(anchor["reading_m3"])
+                hours = (first_at - _parse_utc(anchor["created_at"])).total_seconds() / 3600.0
+                if first_m3 - anchor_m3 > max(3.0, hours * max_flow_m3h):
+                    return None
+                value = max(value, anchor_m3)
+
+            conn.executemany(
+                "UPDATE readings SET accepted = 0, rejection_reason = ? WHERE id = ?",
+                [
+                    (f"superseded_misread ({photos} later photos agree on {value:.3f} m³)", r["id"])
+                    for r in contradicted
+                ],
+            )
+        logger.warning(
+            "Recovered from misread: %d accepted reading(s) up to %.3f m³ quarantined; "
+            "%d consecutive photos agree on %.3f m³",
+            len(contradicted),
+            latest_m3,
+            photos,
+            value,
+        )
+        return value
 
     def get_latest_hardware_event(self) -> Optional[Dict[str, Any]]:
         """

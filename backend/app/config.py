@@ -1,7 +1,10 @@
+import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 
 def _parse_dotenv_value(raw_value: str) -> str:
@@ -144,6 +147,15 @@ class Settings:
     def __post_init__(self) -> None:
         self.llm_base_url = normalize_llm_base_url(self.llm_base_url)
         self.llm_reasoning_effort = _parse_reasoning_effort(self.llm_reasoning_effort)
+        min_tokens = {None: 0, "minimal": 0, "low": 2048}.get(self.llm_reasoning_effort, 4096)
+        if self.llm_max_completion_tokens < min_tokens:
+            logger.warning(
+                "LLM_MAX_COMPLETION_TOKENS=%d is too small for LLM_REASONING_EFFORT=%s: hidden "
+                "reasoning can use the whole budget and return empty readings. Use at least %d.",
+                self.llm_max_completion_tokens,
+                self.llm_reasoning_effort,
+                min_tokens,
+            )
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.db_path = self.data_dir / "aquatrack.db"
         self.images_dir = self.data_dir / "images"

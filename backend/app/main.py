@@ -21,7 +21,14 @@ from .database import BaselineValidationError, Database, decompose_reading_m3, r
 from .image_processing import preprocess_meter_image
 from .pointer_cv import detect_sensus820_pointers
 from .setup_ui import SETUP_HTML
-from .vision_ocr import VisionOCRClient, fuse_ocr_with_cv, validate_reading_plausibility
+from .vision_ocr import (
+    PlausibilityResult,
+    VisionOCRClient,
+    confirm_large_jump,
+    fuse_ocr_with_cv,
+    is_large_jump,
+    validate_reading_plausibility,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -477,9 +484,13 @@ def create_app(
                     elapsed_hours=elapsed_hours,
                     max_flow_m3h=max_flow,
                 )
+                pass1_m3 = ocr_result.reading_m3
+                pass2_done = False
+                large_jump = is_large_jump(pass1_m3, prev_m3)
                 needs_retry = (
                     (
                         (not check.accepted)
+                        or large_jump
                         or bool(ocr_result.gear_conflict)
                         or bool(cv_hint)
                         or (ocr_result.confidence == "low")
@@ -490,6 +501,11 @@ def create_app(
                     reasons: List[str] = []
                     if not check.accepted and check.reason:
                         reasons.append(f"plausibility rejected ({check.reason})")
+                    elif large_jump:
+                        reasons.append(
+                            f"unusually large jump from the previous {prev_m3:.3f} m³; "
+                            f"re-read each m³ roller digit independently"
+                        )
                     if ocr_result.gear_conflict:
                         reasons.append(f"10:1 mechanical gear conflict ({ocr_result.gear_conflict})")
                     if cv_hint:
@@ -534,6 +550,7 @@ def create_app(
                         ocr_result = pass2_result
                         cv_summary = pass2_cv_summary
                         check = pass2_check
+                        pass2_done = True
                     except Exception as pass2_exc:
                         safe_pass2 = redact_sensitive_text(
                             str(pass2_exc), (cfg.llm_api_key, cfg.api_key)
@@ -549,6 +566,7 @@ def create_app(
                             cv_summary["pass2_error"] = _truncate_text(safe_pass2, 120)
                 elif (
                     (not check.accepted)
+                    or large_jump
                     or bool(ocr_result.gear_conflict)
                     or bool(cv_hint)
                     or (ocr_result.confidence == "low")
@@ -598,6 +616,31 @@ def create_app(
                 if capture_id:
                     _cache_capture_response(capture_id, result_payload)
                 return result_payload
+
+            if check.accepted and is_large_jump(ocr_result.reading_m3, prev_m3):
+                check = confirm_large_jump(
+                    ocr_result.reading_m3, prev_m3, pass1_m3 if pass2_done else None
+                )
+                if (
+                    (check.reason or "").startswith(("unverified_jump", "unconfirmed_jump"))
+                    and db.is_jump_confirmed_by_earlier_photo(ocr_result.reading_m3)
+                ):
+                    check = PlausibilityResult(True, None)
+            elif (
+                (check.reason or "").startswith("backward_jump")
+                and ocr_result.confidence in ("high", "medium")
+                and not ocr_result.gear_conflict
+            ):
+                recovered_m3 = db.recover_from_misread(ocr_result.reading_m3, max_flow)
+                if recovered_m3 is not None:
+                    check = PlausibilityResult(True, None)
+                    ocr_result.reading_m3 = recovered_m3
+                    (
+                        ocr_result.digital_m3,
+                        ocr_result.pointer_01,
+                        ocr_result.pointer_001,
+                        ocr_result.pointer_0001,
+                    ) = decompose_reading_m3(recovered_m3)
 
             if not check.accepted:
                 await asyncio.to_thread(

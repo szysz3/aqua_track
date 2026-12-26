@@ -724,3 +724,194 @@ def test_check_wittypi_init_script_and_sync_time_self_heal(tmp_path: Path, monke
     capture_and_push.wait_for_wittypi_alarm_ready(max_wait_s=0.0, self_heal=True)
     scripts = [Path(c[1]).name for c in calls if len(c) > 1 and c[0] == "/bin/bash"]
     assert scripts == ["runScript.sh"]
+
+
+class _StatefulBus:
+    """Witty Pi register file that keeps writes; `dead` makes every access raise like a bad bus."""
+
+    def __init__(self, rtc, alarm=None, dead: bool = False, read_only: bool = False) -> None:
+        self.regs = {battery_telemetry.REG_FIRMWARE_ID: 0x37}
+        self.dead = dead
+        self.read_only = read_only
+        if rtc is None:
+            self.regs[battery_telemetry.REG_RTC_SECONDS] = 0x80  # oscillator-stop flag
+        else:
+            battery_telemetry._write_rtc_time(self, rtc)
+        if alarm is not None:
+            day, hour, minute, second = alarm
+            self.regs[battery_telemetry.REG_CONF_DAY_ALARM1] = day
+            self.regs[battery_telemetry.REG_CONF_HOUR_ALARM1] = hour
+            self.regs[battery_telemetry.REG_CONF_MINUTE_ALARM1] = minute
+            self.regs[battery_telemetry.REG_CONF_SECOND_ALARM1] = second
+
+    @property
+    def alarm(self):
+        return tuple(
+            self.regs.get(r, 0)
+            for r in (
+                battery_telemetry.REG_CONF_DAY_ALARM1,
+                battery_telemetry.REG_CONF_HOUR_ALARM1,
+                battery_telemetry.REG_CONF_MINUTE_ALARM1,
+                battery_telemetry.REG_CONF_SECOND_ALARM1,
+            )
+        )
+
+    def read_byte_data(self, addr: int, reg: int) -> int:
+        if self.dead:
+            raise OSError("Remote I/O error")
+        return self.regs.get(reg, 0)
+
+    def write_byte_data(self, addr: int, reg: int, val: int) -> None:
+        if self.dead:
+            raise OSError("Remote I/O error")
+        if not (self.read_only and reg in range(27, 32)):
+            self.regs[reg] = val
+
+    def close(self) -> None:
+        pass
+
+
+def _shutdown_harness(tmp_path: Path, monkeypatch, bus, schedule: str, on_run_script=None):
+    """Fake `~/wittypi` without syncTime.sh (as in UUGear v4.24); returns the commands executed."""
+    wp = tmp_path / "wittypi"
+    wp.mkdir()
+    (wp / "runScript.sh").write_text("#!/bin/bash\n")
+    (wp / "schedule.wpi").write_text(schedule)
+    monkeypatch.setenv("WITTYPI_DIR", str(wp))
+    monkeypatch.setitem(sys.modules, "smbus2", types.SimpleNamespace(SMBus=lambda _: bus))
+    clock = {"t": 0.0}
+    monkeypatch.setattr(
+        capture_and_push,
+        "time",
+        types.SimpleNamespace(
+            monotonic=lambda: clock["t"],
+            sleep=lambda s: clock.__setitem__("t", clock["t"] + s),
+        ),
+    )
+    monkeypatch.setattr(battery_telemetry.time, "sleep", lambda _: None)
+    commands = []
+
+    def fake_run(cmd, **kw):
+        if cmd[0] == "pgrep":
+            return types.SimpleNamespace(returncode=1)
+        commands.append(Path(cmd[1]).name)
+        if cmd[1].endswith("runScript.sh") and on_run_script:
+            on_run_script()
+        return types.SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(capture_and_push.subprocess, "run", fake_run)
+    return commands
+
+
+MANAGED_SCHEDULE = "# Managed by AquaTrack (wake_interval_minutes=240)\nON M2 WAIT\nOFF H3 M58\n"
+POWER_OFF = "shutdown"
+
+
+def test_shutdown_verifies_alarm_and_falls_back_to_direct_i2c(tmp_path: Path, monkeypatch):
+    from datetime import datetime
+
+    now = datetime(2026, 12, 31, 22, 30, 15)
+    stale = (0x31, 0x22, 0x30, 0x00)
+
+    # Armed already: powers off at once without touching the schedule
+    bus = _StatefulBus(now, alarm=(0x01, 0x02, 0x28, 0x00))
+    (tmp_path / "a").mkdir()
+    ran = _shutdown_harness(tmp_path / "a", monkeypatch, bus, MANAGED_SCHEDULE)
+    assert capture_and_push.safe_shutdown() is True
+    assert ran == [POWER_OFF]
+
+    # runScript.sh repairs a stale alarm: no direct write needed
+    bus = _StatefulBus(now, alarm=stale)
+    (tmp_path / "b").mkdir()
+    ran = _shutdown_harness(
+        tmp_path / "b", monkeypatch, bus, MANAGED_SCHEDULE,
+        on_run_script=lambda b=bus: b.regs.update({30: 0x01, 29: 0x02, 28: 0x28, 27: 0x00}),
+    )
+    assert capture_and_push.safe_shutdown() is True
+    assert ran == ["runScript.sh", POWER_OFF]
+    assert bus.alarm == (0x01, 0x02, 0x28, 0x00)
+
+    # runScript.sh changes nothing: ALARM1 is programmed 240 min ahead, across the year end
+    bus = _StatefulBus(now, alarm=stale)
+    (tmp_path / "c").mkdir()
+    ran = _shutdown_harness(tmp_path / "c", monkeypatch, bus, MANAGED_SCHEDULE)
+    assert capture_and_push.safe_shutdown() is True
+    assert ran == ["runScript.sh", POWER_OFF]
+    assert bus.alarm == (0x01, 0x02, 0x30, 0x15)
+
+    # RTC lost its time and there is no syncTime.sh: the clock is set as well, and a custom
+    # schedule file is left alone while the 180 min default wakes the Pi
+    bus = _StatefulBus(None)
+    (tmp_path / "d").mkdir()
+    custom = "# Custom\nON M5\nOFF H11 M55\n"
+    ran = _shutdown_harness(tmp_path / "d", monkeypatch, bus, custom)
+    assert capture_and_push.safe_shutdown() is True
+    assert ran == ["runScript.sh", POWER_OFF]
+    assert battery_telemetry.read_wittypi_rtc_status().valid is True
+    assert battery_telemetry.is_wittypi_startup_alarm_set(require_future=True, max_future_days=1) is True
+    assert (tmp_path / "d" / "wittypi" / "schedule.wpi").read_text() == custom
+
+
+def test_never_powers_off_without_a_verified_alarm(tmp_path: Path, monkeypatch):
+    from datetime import datetime
+
+    now = datetime(2026, 12, 2, 8, 0, 25)
+    # I2C bus unreadable (state unknown), and registers that silently ignore writes (stale)
+    cases = {
+        "dead": _StatefulBus(now),
+        "ignored": _StatefulBus(now, alarm=(0x02, 0x08, 0x00, 0x00), read_only=True),
+    }
+    cases["dead"].dead = True
+    for name, bus in cases.items():
+        (tmp_path / name).mkdir()
+        ran = _shutdown_harness(tmp_path / name, monkeypatch, bus, MANAGED_SCHEDULE)
+        assert capture_and_push.safe_shutdown() is False
+        assert POWER_OFF not in ran
+
+        # Non-zero exit is what lets the systemd fallback in ExecStopPost run
+        monkeypatch.setattr(sys, "argv", ["capture_and_push.py", "--ensure-alarm"])
+        try:
+            capture_and_push.main()
+            assert False, "expected SystemExit"
+        except SystemExit as exc:
+            assert exc.code == 1
+
+    # A brief I2C glitch is retried instead of being treated as armed
+    bus = _StatefulBus(now, alarm=(0x02, 0x11, 0x58, 0x00))
+    (tmp_path / "glitch").mkdir()
+    ran = _shutdown_harness(tmp_path / "glitch", monkeypatch, bus, MANAGED_SCHEDULE)
+    bus.dead = True
+    fake_time = capture_and_push.time
+    monkeypatch.setattr(
+        capture_and_push,
+        "time",
+        types.SimpleNamespace(
+            monotonic=fake_time.monotonic,
+            sleep=lambda s: (fake_time.sleep(s), setattr(bus, "dead", False)),
+        ),
+    )
+    assert capture_and_push.safe_shutdown() is True
+    assert ran == [POWER_OFF]
+
+
+def test_boot_script_pattern_ignores_the_systemd_wrapper():
+    import re
+
+    installer = (EDGE_DIR / "scripts" / "install_service.sh").read_text()
+    exec_stop = next(l for l in installer.splitlines() if l.startswith("ExecStopPost="))
+    pattern = capture_and_push.WITTYPI_BOOT_SCRIPTS_PATTERN
+    assert f'pgrep -f "{pattern}"' in exec_stop  # Python and shell fallback stay in step
+
+    # `pgrep -f` sees the wrapper as `/bin/sh -c if [ ... runScript.sh ...`, without quotes
+    wrapper = exec_stop.removeprefix("ExecStopPost=").replace("'", "")
+    assert "runScript.sh" in wrapper
+    assert not re.search(pattern, wrapper)
+    assert not re.search(pattern, "/home/pi/aqua_env/bin/python capture_and_push.py --ensure-alarm")
+
+    for cmdline in (
+        "/bin/bash /home/pi/wittypi/runScript.sh 0 revise",
+        "/bin/bash /home/pi/wittypi/beforeScript.sh",
+        "/bin/bash /home/pi/wittypi/syncTime.sh",
+        "bash ./runScript.sh",
+    ):
+        assert re.search(pattern, cmdline), cmdline

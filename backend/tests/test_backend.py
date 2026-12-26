@@ -1260,3 +1260,170 @@ def test_default_calibration_values(tmp_path: Path):
     assert calib["daily_threshold_m3"] == 4.5
     assert calib["max_flow_m3h"] == 3.0
     assert "continuous_leak_lph" not in calib
+
+
+def _reading(value: float, confidence: str = "high") -> OCRReadingResult:
+    dig, p01, p001, p0001 = decompose_reading_m3(value)
+    return OCRReadingResult(
+        dig, p01, p001, value, confidence, f'{{"reading":{value}}}', pointer_0001=p0001
+    )
+
+
+class _MeterSimulator:
+    """Posts one photo per simulated wakeup, with the Vision LLM answers given for that photo."""
+
+    def __init__(self, data_dir: Path, baseline: float) -> None:
+        self.answers: list = []
+        self.calls = 0
+        self.app = create_app(settings=Settings(data_dir=data_dir), ocr_client=self)
+        self.client = TestClient(self.app)
+        self.db = self.app.state.db
+        res = self.client.post("/api/meter/calibration", json={"baseline_m3": baseline})
+        assert res.status_code == 200
+
+    async def read_meter_image(self, *args, **kwargs) -> OCRReadingResult:
+        self.calls += 1
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def age(self, hours: float) -> None:
+        with self.db._connect() as conn:
+            for row in conn.execute("SELECT id, created_at FROM readings").fetchall():
+                older = datetime.fromisoformat(row["created_at"]) - timedelta(hours=hours)
+                conn.execute(
+                    "UPDATE readings SET created_at = ? WHERE id = ?", (older.isoformat(), row["id"])
+                )
+
+    def wake(self, *answers, hours: float = 3.0) -> dict:
+        self.age(hours)
+        self.answers = [_reading(a) if isinstance(a, float) else a for a in answers]
+        self.calls = 0
+        res = self.client.post(
+            "/api/meter/ingest", files={"image": ("m.jpg", _make_test_jpeg(), "image/jpeg")}
+        )
+        assert res.status_code == 200
+        return res.json()
+
+    @property
+    def total(self) -> float:
+        return self.client.get("/api/ha/status").json()["reading_m3"]
+
+
+def test_large_jump_needs_two_agreeing_passes(tmp_path: Path):
+    sim = _MeterSimulator(tmp_path, baseline=1333.100)
+
+    # Everyday usage is accepted on a single pass
+    assert sim.wake(1333.400)["status"] == "ok"
+    assert sim.calls == 1
+
+    # One misread roller digit is within the 9 m³ / 3 h physical limit, but pass 2 corrects it
+    assert sim.wake(1338.450, 1333.450)["status"] == "ok"
+    assert (sim.calls, sim.total) == (2, 1333.450)
+
+    # Passes that disagree on a large jump, or a failed second pass, must not advance the total
+    unconfirmed = sim.wake(1338.480, 1336.480)
+    assert unconfirmed["status"] == "quarantined"
+    assert unconfirmed["reading"]["rejection_reason"].startswith("unconfirmed_jump")
+    unverified = sim.wake(1338.500, RuntimeError("timeout"))
+    assert unverified["status"] == "quarantined"
+    assert unverified["reading"]["rejection_reason"].startswith("unverified_jump")
+    assert sim.total == 1333.450
+
+    # Genuine high usage confirmed by both passes is accepted
+    assert sim.wake(1334.650, 1334.651)["status"] == "ok"
+    assert sim.total == 1334.651
+
+
+def test_failing_second_pass_cannot_block_genuine_usage_forever(tmp_path: Path):
+    sim = _MeterSimulator(tmp_path, baseline=1333.100)
+    assert sim.wake(1333.700, RuntimeError("timeout"))["status"] == "quarantined"
+    # The next photo independently agrees, so it counts as the confirmation
+    assert sim.wake(1333.760, RuntimeError("timeout"))["status"] == "ok"
+    assert sim.total == 1333.760
+
+
+def test_turning_roller_cannot_add_a_phantom_cubic_meter(tmp_path: Path):
+    sim = _MeterSimulator(tmp_path, baseline=1334.700)
+    # True 1334.950: the roller already shows 1335, and every pass reads it the same way
+    res = sim.wake(1335.950, 1335.950)
+    assert res["status"] == "quarantined"
+    assert res["reading"]["rejection_reason"].startswith("ambiguous_rollover")
+    assert sim.wake(1335.050)["status"] == "ok"
+    assert sim.total == 1335.050
+
+
+def test_accepted_misread_recovers_automatically(tmp_path: Path):
+    sim = _MeterSimulator(tmp_path, baseline=1333.100)
+    assert sim.wake(1333.150)["status"] == "ok"
+    # Both passes make the same mistake, so the misread gets through
+    assert sim.wake(1338.200, 1338.200)["status"] == "ok"
+
+    assert sim.wake(1333.250, 1333.250)["status"] == "quarantined"
+    assert sim.wake(RuntimeError("LLM offline"))["status"] == "ocr_failed_telemetry_saved"
+    assert sim.wake(1333.300, 1333.300)["status"] == "quarantined"
+    assert sim.total == 1338.200
+
+    # Third agreeing photo outvotes the one misread; an unrelated LLM outage does not reset the count
+    recovered = sim.wake(1333.350, 1333.350)
+    assert recovered["status"] == "ok"
+    assert recovered["reading"]["reading_m3"] == 1333.350
+    assert sim.total == 1333.350
+    ha = sim.client.get("/api/ha/status").json()
+    assert ha["last_ocr_status"] == "ok"
+    assert ha["delta_24h_m3"] < 1.0  # the phantom 5 m³ no longer counts as usage
+    history = sim.client.get("/api/meter/history").json()["readings"]
+    superseded = [r for r in history if (r["rejection_reason"] or "").startswith("superseded_misread")]
+    assert [(r["reading_m3"], bool(r["accepted"])) for r in superseded] == [(1338.200, False)]
+
+    assert sim.wake(1333.400)["status"] == "ok"
+
+
+def test_recovery_refuses_weak_or_contradicting_evidence(tmp_path: Path):
+    def quarantined(sim: _MeterSimulator, value: float, hours: float = 3.0) -> bool:
+        return sim.wake(value, value, hours=hours)["status"] == "quarantined"
+
+    # Photos that disagree with each other never add up
+    sim = _MeterSimulator(tmp_path / "scatter", baseline=1333.100)
+    assert sim.wake(1338.200, 1338.200)["status"] == "ok"
+    for value in (1333.250, 1336.300, 1333.350, 1335.400, 1333.450):
+        assert quarantined(sim, value)
+
+    # Three photos within minutes share the same glare or droplet
+    sim = _MeterSimulator(tmp_path / "burst", baseline=1333.100)
+    assert sim.wake(1338.200, 1338.200)["status"] == "ok"
+    for value in (1333.250, 1333.251, 1333.252, 1333.253):
+        assert quarantined(sim, value, hours=0.05)
+
+    # A series of good readings is not discarded for an equally short series of misreads
+    sim = _MeterSimulator(tmp_path / "majority", baseline=1333.100)
+    for value in (1333.400, 1333.500, 1333.600):
+        assert sim.wake(value)["status"] == "ok"
+    for value in (1333.200, 1333.210, 1333.220):
+        assert quarantined(sim, value)
+
+    # A manual baseline always wins
+    sim = _MeterSimulator(tmp_path / "manual", baseline=1338.200)
+    for value in (1333.250, 1333.300, 1333.350, 1333.400):
+        assert quarantined(sim, value)
+
+    # A drop of 10% or more would look like a meter reset to Home Assistant
+    sim = _MeterSimulator(tmp_path / "reset", baseline=20.100)
+    assert sim.wake(24.200, 24.200)["status"] == "ok"
+    for value in (20.200, 20.250, 20.300, 20.350):
+        assert quarantined(sim, value)
+    assert sim.total == 24.200
+
+
+def test_reasoning_budget_warning(tmp_path: Path, caplog):
+    def warned(effort: str, tokens: int) -> bool:
+        caplog.clear()
+        Settings(data_dir=tmp_path, llm_reasoning_effort=effort, llm_max_completion_tokens=tokens)
+        return "LLM_MAX_COMPLETION_TOKENS" in caplog.text
+
+    assert warned("medium", 1024)
+    assert warned("low", 1024)
+    assert not warned("medium", 4096)
+    assert not warned("low", 2048)
+    assert not warned("none", 1024)
