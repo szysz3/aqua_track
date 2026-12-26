@@ -2,6 +2,12 @@
 
 Parametric OpenSCAD enclosure in [sensus820_aquatrack_mount.scad](3d_models/sensus820_aquatrack_mount.scad): `142 × 75 × 63.9 mm` peak (`150 × 83 mm` across 4 radial M3 ears), support-free across all 4 plates, fitting `180 × 180 mm+` build plates. Mounts the Raspberry Pi Zero 2 W + `12 mm` GPIO extender + Witty Pi 4 L3V7 edge-on above an enclosed 10 Ah LiPo bay, topped by a 2-piece snap-together stepped lid with an exposed rear USB-C port for closed-case charging.
 
+| Printed parts (diffuser ring not shown) | On the meter, from above |
+| :---: | :---: |
+| ![Shroud tube, electronics box, lid base frame, Pi hood, and Pi carrier plate laid out on a dark surface](../docs/images/printed-parts.jpg) | ![Shroud collar slipped over the meter barrel, with the 12 o'clock lid slot open toward the camera](../docs/images/mounted-top-view.jpg) |
+
+The unit in the photos is printed entirely in white; see the material recommendations below.
+
 ## Key Dimensions and Fit
 
 | Component | Measured / Target Spec | Enclosure Geometry |
@@ -71,7 +77,10 @@ Open `sensus820_aquatrack_mount.scad` with `render_part = "exploded"`, `"assembl
                                      │ shroud_tube │ (66 mm matte-black cone + LED ring)
 ```
 
-1. Seat `4× M2` hex nuts in `shroud_tube`'s rear pockets, feed the 3 NeoPixel wires through the 3 o'clock `6 × 14 mm` slot, bolt down `WCMCU-2812B-16` with its `DI/5V/GND/DO` pads aligned to the 3 o'clock slot (`4× M2 × 6–8 mm`; the 4 M2 holes are rectangular), and snap in `diffuser_ring`.
+1. Seat `4× M2` hex nuts in `shroud_tube`'s rear pockets, feed the 3 NeoPixel wires through the 3 o'clock `6 × 14 mm` slot, bolt down `WCMCU-2812B-16` with its `DI/5V/GND/DO` pads aligned to the 3 o'clock slot (`4× M2 × 6–8 mm`; the 4 M2 holes are rectangular), and snap in `diffuser_ring`. After step 2 the view from the meter side should look like this, with the cinch-clamp slit at 6 o'clock:
+
+   <img src="../docs/images/led-ring-and-lens.jpg" alt="Camera lens centered inside the diffused 16-LED ring, seen through the shroud" width="420">
+
 2. Bolt `electronics_box` onto `shroud_tube` (`4× M3 × 10 mm`), mount HQ Camera V1.0 (CSI facing `+X`, `4× M2.5`), and latch the `150 mm` CSI ribbon.
 3. Insert `2× M3` nuts into the `+X` carrier posts and `4× M3` nuts into the four radial rim slots (12, 6, 3, 9 o'clock).
 4. Place the 10,000 mAh LiPo on the Tier 2 ribs with its `JST-PH 2.0` lead exiting `+X`.
@@ -86,3 +95,5 @@ Charge at ambient temperatures `≥ 5 °C` (every ~6–12 months depending on wa
 1. Leave AquaTrack mounted and closed on the meter — Witty Pi 4 L3V7 charges at up to `1 A` while keeping scheduled wakes running (`REG 22 = 0` prevents unwanted plug-in boots).
 2. Plug a 5 V / 2 A+ USB-C wall charger into the exposed `+Z` USB-C port (a 90° cable keeps clearance tight; note many power banks auto-shut off during the low-current CV taper).
 3. Check the Blue (`CHRG`) / Green (`FULL`) LEDs through the top (`+Y`) vent slots (~10–12 h at 1 A), then unplug when finished.
+
+<img src="../docs/images/rear-usb-c.jpg" alt="Rear of the closed enclosure with the Witty Pi USB-C port reachable through the cutout" width="320">

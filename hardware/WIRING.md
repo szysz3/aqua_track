@@ -72,6 +72,10 @@ Looking down at Witty Pi 4 L3V7 / Pi Zero 2 W with **Pin 1 at top-left** (microS
 
 All three connections sit on the outer even row (Pins 2, 6, 12), leaving `10.5 mm` of spare clearance for standard `14 mm` female DuPont plugs inside the 2-piece cover (`lid_base_frame` + `lid_pi_hood`).
 
+![Open enclosure with the red, black, and data leads on header pins 2, 6, and 12, the LiPo plug on the right, and the CSI ribbon behind it](../docs/images/header-wiring.jpg)
+
+*Left to right on the outer row: `5V` (Pin 2), `GND` (Pin 6), `DI` (Pin 12). The LiPo plugs in on the right, next to the CSI ribbon.*
+
 ## Soldering and Plug-In Connections
 
 ### 1. NeoPixel Ring (`WCMCU-2812B-16`) — 3 Solder Joints

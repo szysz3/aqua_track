@@ -36,7 +36,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("aquatrack.backend")
 
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.4.0"
 SAFE_QUARANTINE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+\.jpg$")
 SAFE_CAPTURE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 ALLOWED_POWER_MODES = {"unknown", "battery", "usb_5v"}

@@ -63,7 +63,7 @@ Run [scripts/setup.sh](scripts/setup.sh) from the repo root to configure `backen
    {
      "status": "ok",
      "service": "aquatrack-backend",
-     "version": "2.3.0",
+     "version": "2.4.0",
      "llm_model": "gpt-6.1-terra",
      "llm_endpoint_host": "your-resource.services.ai.azure.com",
      "has_api_key": true,

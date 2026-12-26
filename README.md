@@ -1,6 +1,16 @@
 # AquaTrack
 
+[![CI](https://github.com/szysz3/aqua_track/actions/workflows/ci.yml/badge.svg)](https://github.com/szysz3/aqua_track/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/szysz3/aqua_track)](https://github.com/szysz3/aqua_track/releases)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+
 Battery-powered optical water meter reader for Home Assistant, built for a **Sensus 820** mechanical meter in an unpowered garage. A Raspberry Pi Zero 2 W wakes on an RTC schedule, illuminates the dial with an anti-glare LED subset, captures a photo, and uploads it with battery telemetry to a Dockerized FastAPI backend that combines deterministic Pillow pointer detection with a Vision LLM to read the meter to **1 L (`0.001 m³`)** precision.
+
+| Mounted on the meter | Cover off |
+| :---: | :---: |
+| ![White 3D-printed AquaTrack reader clamped onto a water meter between the pipes](docs/images/mounted-on-meter.jpg) | ![Mounted reader with the cover off, showing the Witty Pi 4 L3V7 stacked on a Raspberry Pi Zero 2 W](docs/images/electronics-open.jpg) |
+
+Every reading, the photo it came from, and the running cost end up in Home Assistant:
 
 ![AquaTrack Home Assistant Water dashboard showing meter reading, billing, battery telemetry, and processed Sensus 820 OCR capture](docs/images/ha-dashboard.jpg)
 
@@ -9,6 +19,14 @@ Battery-powered optical water meter reader for Home Assistant, built for a **Sen
 - **Target meter**: Sensus 820 (`84.8 mm` barrel OD, 5-digit `m³` roller + `x0,1`, `x0,01`, `x0,001` red analog sub-dials).
 - **Adapting to another meter**: Requires adjusting the bezel/cone parameters in [sensus820_aquatrack_mount.scad](hardware/3d_models/sensus820_aquatrack_mount.scad), the sub-dial geometry constants in [pointer_cv.py](backend/app/pointer_cv.py), and the prompt in [vision_ocr.py](backend/app/vision_ocr.py).
 - **Vision LLM providers**: Works with any OpenAI-compatible chat/completions vision endpoint (default: Azure AI Foundry `gpt-6.1-terra`; also tested with OpenAI and DashScope Qwen-VL).
+
+## The Build
+
+| Printed parts | LED ring and lens | Side profile |
+| :---: | :---: | :---: |
+| ![Five printed parts: shroud tube, electronics box, lid frame, Pi hood, and Pi carrier plate](docs/images/printed-parts.jpg) | ![View into the shroud from the meter side: camera lens in the center, surrounded by the diffused 16-LED ring](docs/images/led-ring-and-lens.jpg) | ![Side view of the assembled reader: shroud, electronics box, and vented Pi hood](docs/images/side-profile.jpg) |
+
+The unit in the photos is printed entirely in white. Matte black is still recommended for the shroud because it reflects less light onto the dial. More photos, print settings, and assembly steps are in [hardware/README.md](hardware/README.md).
 
 ## Hardware BOM
 
@@ -44,6 +62,12 @@ Battery-powered optical water meter reader for Home Assistant, built for a **Sen
 | Contributing & Security | [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) | Dev setup, CI checks, LAN trust model, vulnerability reporting |
 
 ## Quick Start
+
+Clone the repository on your workstation or Docker host:
+
+```bash
+git clone https://github.com/szysz3/aqua_track.git && cd aqua_track
+```
 
 1. **Print and wire the hardware**
    Print the 4 support-free build plates (`plate_*.stl` in [hardware/3d_models/stl_output/](hardware/3d_models/stl_output), fits `180 × 180 mm+` beds) and wire the LED ring to Pin 2 (`5V` switched rail), Pin 6 (`GND`), and Pin 12 (`GPIO 18`). Follow [hardware/README.md](hardware/README.md) and [hardware/WIRING.md](hardware/WIRING.md).
@@ -117,3 +141,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for full CI validation steps and reposito
 ## License
 
 GNU General Public License v3.0 (GPL-3.0) — see [LICENSE](LICENSE).
+
+AquaTrack is an independent project, not affiliated with or endorsed by Sensus, Raspberry Pi, or UUGear. Product names belong to their owners. If your water utility owns the meter, check its rules before attaching anything to it.
